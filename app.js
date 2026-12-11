@@ -33,6 +33,7 @@ const elements = {
   searchResults: document.querySelector("#search-results"),
   size: document.querySelector("#size-value"),
   zoomToggle: document.querySelector("#reader-zoom-toggle"),
+  readerControls: document.querySelector(".reader-controls"),
   zoomLabel: document.querySelector("#reader-zoom-label"),
   zoomIcon: document.querySelector("#reader-zoom-icon"),
   themeToggle: document.querySelector("#theme-toggle"),
@@ -1314,11 +1315,16 @@ async function setReaderZoom(enabled, exitBrowserFullscreen = true) {
     elements.searchResults.hidden = true;
   }
   document.body.classList.toggle("reader-zoom", enabled);
+  document.body.classList.remove("reader-controls-hidden");
+  elements.readerControls.inert = false;
   elements.zoomToggle.setAttribute("aria-pressed", String(enabled));
   elements.zoomToggle.setAttribute("aria-label", enabled ? "إنهاء وضع ملء الشاشة" : "عرض المصحف بملء الشاشة");
   elements.zoomLabel.textContent = enabled ? "إنهاء ملء الشاشة" : "ملء الشاشة";
   elements.zoomIcon.textContent = enabled ? "×" : "⛶";
-  if (enabled) window.scrollTo({ top: 0, behavior: "smooth" });
+  if (enabled) {
+    elements.shell.scrollTo({ top: 0, behavior: "auto" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   else window.scrollTo({ top: scrollBeforeZoom, behavior: "auto" });
 
   if (enabled && !document.fullscreenElement && document.documentElement.requestFullscreen) {
@@ -1452,6 +1458,12 @@ elements.previousVerses.addEventListener("click", loadPreviousVerseChunk);
 elements.zoomToggle.addEventListener("click", () => {
   setReaderZoom(!document.body.classList.contains("reader-zoom"));
 });
+elements.shell.addEventListener("scroll", () => {
+  if (!document.body.classList.contains("reader-zoom")) return;
+  const hideControls = elements.shell.scrollTop > 24;
+  document.body.classList.toggle("reader-controls-hidden", hideControls);
+  elements.readerControls.inert = hideControls;
+}, { passive: true });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && document.body.classList.contains("reader-zoom")) setReaderZoom(false);
   if (event.altKey || event.ctrlKey || event.metaKey

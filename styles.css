@@ -729,6 +729,7 @@ body.reader-zoom .site-shell {
 }
 body.reader-zoom .site-shell::-webkit-scrollbar { display: none; width: 0; height: 0; }
 body.reader-zoom .surah-panel { display: none; }
+body.reader-zoom .memorization-card { display: none; }
 body.reader-zoom .reader-column { width: 100%; min-height: 100%; }
 body.reader-zoom .reader-toolbar { display: contents; }
 body.reader-zoom .reader-nav-tools { display: none; }
@@ -746,6 +747,13 @@ body.reader-zoom .reader-controls {
   border: 1px solid var(--line);
   border-radius: 12px;
   box-shadow: 0 5px 18px rgba(30, 38, 28, .12);
+  transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s;
+}
+body.reader-zoom.reader-controls-hidden .reader-controls {
+  opacity: 0;
+  transform: translateY(-14px);
+  visibility: hidden;
+  pointer-events: none;
 }
 body.reader-zoom .size-controls { display: flex; height: 34px; padding-inline: 7px; gap: 6px; }
 body.reader-zoom .size-button { width: 28px; height: 28px; font-size: 19px; }
@@ -761,7 +769,12 @@ body.reader-zoom .reader-zoom-toggle:hover,
 body.reader-zoom .reader-zoom-toggle:focus-visible { opacity: 1; }
 body.reader-zoom #reader-zoom-label { display: none; }
 body.reader-zoom .mushaf-page { min-height: calc(100vh - 124px); min-height: calc(100dvh - 124px); padding: 24px clamp(38px, 6vw, 92px) 34px; }
-body.reader-zoom .quran-text { font-size: calc(var(--quran-size) + 8px); line-height: 2.3; }
+body.reader-zoom .quran-text {
+  font-size: calc(var(--quran-size) + 8px);
+  line-height: 2.3;
+  text-align: justify;
+  text-align-last: justify;
+}
 body.reader-zoom .color-key {
   position: fixed;
   z-index: 95;
