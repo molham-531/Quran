@@ -22,7 +22,7 @@
   --rule-qalqalah: #7b3fa1;
   --quran-ink: #2f2a23;
   --quran-size: 32px;
-  --quran-font: "Mushaf Uthmani", serif;
+  --quran-font: "Mushaf Uthmani", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI", serif;
 }
 
 * { box-sizing: border-box; }
@@ -82,6 +82,26 @@ button { color: inherit; }
 .brand small { display: block; color: var(--muted); margin-top: 3px; font-size: 11px; }
 
 .top-actions { display: flex; align-items: center; gap: 12px; }
+.install-button {
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  color: #fff;
+  background: linear-gradient(135deg, #3b795d, #245540);
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 5px 13px rgba(40, 99, 69, .15);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.install-button:hover { filter: brightness(1.07); }
+.install-button[hidden] { display: none; }
+.install-icon { font-size: 17px; line-height: 1; }
 .theme-toggle {
   height: 42px;
   display: inline-flex;
@@ -266,7 +286,7 @@ button { color: inherit; }
   text-align: start;
   text-align-last: start;
   word-spacing: normal;
-  font-feature-settings: "kern" 1;
+  font-feature-settings: "kern" 1, "mark" 1;
 }
 .load-previous-verses { display: block; margin: 0 auto 13px; padding: 8px 13px; color: #457252; background: #f1f6ed; border: 1px solid #d9e7d5; border-radius: 999px; cursor: pointer; font-size: 11px; transition: transform .18s ease, background .18s ease; }
 .load-previous-verses:hover { transform: translateY(-1px); background: #e8f1e4; }
@@ -290,8 +310,9 @@ button { color: inherit; }
   color: #80633a;
   border: 1px solid #d6c394;
   border-radius: 50%;
-  font-family: var(--quran-font);
-  font-size: .52em;
+  font-family: "Geeza Pro", "Noto Naskh Arabic", "Segoe UI", sans-serif;
+  font-size: .58em;
+  font-weight: 700;
   line-height: 1;
   vertical-align: .14em;
   white-space: nowrap;
@@ -392,6 +413,20 @@ button { color: inherit; }
 .search-backdrop { position: fixed; z-index: 25; inset: 82px 0 0; background: transparent; }
 .toast { position: fixed; z-index: 50; right: 50%; bottom: 20px; transform: translate(50%, 18px); opacity: 0; pointer-events: none; padding: 10px 15px; border-radius: 9px; color: #fff; background: #244d3b; font-size: 12px; box-shadow: 0 8px 25px rgba(0,0,0,.15); transition: .2s ease; }
 .toast.show { opacity: 1; transform: translate(50%, 0); }
+.install-help {
+  width: min(400px, calc(100vw - 32px));
+  padding: 0;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 24px 70px rgba(22, 35, 26, .28);
+}
+.install-help::backdrop { background: rgba(18, 25, 20, .48); backdrop-filter: blur(3px); }
+.install-help-content { padding: 23px; }
+.install-help h2 { margin: 0 0 10px; color: var(--green); font-size: 19px; }
+.install-help p { margin: 0 0 18px; line-height: 1.9; font-size: 14px; }
+.install-help .primary-button { min-width: 90px; }
 .mobile-only { display: none; }
 
 /* A calmer, more tactile reading surface and small, responsive feedback. */
@@ -624,6 +659,8 @@ button { color: inherit; }
   .brand strong { font-size: 15px; }
   .brand small { font-size: 10px; }
   .top-actions { gap: 7px; }
+  .install-button { width: 38px; height: 38px; padding: 0; border-radius: 9px; }
+  .install-label { display: none; }
   .search-box { width: min(48vw, 220px); height: 38px; padding-inline: 9px; }
   .search-box input { font-size: 11px; }
   .search-box kbd { display: none; }
@@ -663,11 +700,12 @@ button { color: inherit; }
   .brand strong { font-size: 13px; }
   .brand small { display: none; }
   .top-actions { gap: 4px; }
-  .search-box { width: min(34vw, 145px); height: 34px; gap: 5px; padding-inline: 7px; }
+  .search-box { width: min(30vw, 125px); height: 34px; gap: 5px; padding-inline: 7px; }
   .reader-nav-tools { gap: 3px 6px; }
   .surah-jump-control span { display: none; }
   .surah-jump-control select { min-width: 84px; max-width: 32vw; }
   .theme-toggle, .icon-button { width: 32px; height: 32px; }
+  .install-button { width: 32px; height: 32px; }
   .reader-zoom-toggle { width: 36px; height: 35px; justify-content: center; padding: 0; }
   #reader-zoom-label { display: none; }
 }
@@ -694,20 +732,30 @@ body.reader-zoom .surah-panel { display: none; }
 body.reader-zoom .reader-column { width: 100%; min-height: 100%; }
 body.reader-zoom .reader-toolbar { display: contents; }
 body.reader-zoom .reader-nav-tools { display: none; }
-body.reader-zoom .location-label,
-body.reader-zoom .size-controls { display: none; }
+body.reader-zoom .location-label { display: none; }
 body.reader-zoom .reader-controls {
   position: fixed;
   z-index: 120;
   inset-block-start: 8px;
   inset-inline-end: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 5px 18px rgba(30, 38, 28, .12);
 }
+body.reader-zoom .size-controls { display: flex; height: 34px; padding-inline: 7px; gap: 6px; }
+body.reader-zoom .size-button { width: 28px; height: 28px; font-size: 19px; }
+body.reader-zoom #size-value { min-width: 20px; text-align: center; }
 body.reader-zoom .reader-zoom-toggle {
   width: 32px;
   height: 32px;
   justify-content: center;
   padding: 0;
-  opacity: .48;
+  opacity: .78;
 }
 body.reader-zoom .reader-zoom-toggle:hover,
 body.reader-zoom .reader-zoom-toggle:focus-visible { opacity: 1; }

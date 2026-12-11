@@ -13,7 +13,9 @@ const HIGHLIGHT_API_SUPPORTED = typeof CSS !== "undefined"
   && Boolean(CSS.highlights)
   && typeof CSS.supports === "function"
   && CSS.supports("selector(.verse::highlight(tajweed-test))")
-  && typeof window.Highlight === "function";
+  && typeof window.Highlight === "function"
+  // Standalone browsers can expose CSS.highlights but fail to paint them consistently.
+  && !window.matchMedia("(display-mode: standalone)").matches;
 
 const elements = {
   list: document.querySelector("#surah-list"),
@@ -36,6 +38,9 @@ const elements = {
   themeToggle: document.querySelector("#theme-toggle"),
   themeLabel: document.querySelector("#theme-label"),
   themeIcon: document.querySelector("#theme-icon"),
+  installButton: document.querySelector("#install-app"),
+  installHelp: document.querySelector("#install-help"),
+  installHelpMessage: document.querySelector("#install-help-message"),
   panel: document.querySelector("#surah-panel"),
   mobileChapters: document.querySelector("#mobile-chapters"),
   previous: document.querySelector("#previous-surah"),
@@ -80,6 +85,7 @@ let versesBySurah = new Map();
 let chapters = [];
 let activeSurah = DEFAULT_SURAH;
 let toastTimer;
+let deferredInstallPrompt = null;
 let scrollBeforeZoom = 0;
 let prewarmGeneration = 0;
 let readingProgressObserver;
@@ -811,8 +817,10 @@ function applyTajweedHighlights() {
 }
 
 function quranDisplayText(text) {
-  // Render the verse-level madd-alif codepoint with the dagger alif used by the local Mushaf font.
-  return text.replace(/\u0672/g, "\u0670");
+  // Hide unsupported small high-zero marks that render as empty circles in this font.
+  return text
+    .replace(/\u0672/g, "\u0670")
+    .replace(/[\u06DF\u06E0]/g, "");
 }
 
 function isWaqfSign(character) {
@@ -853,6 +861,7 @@ const INITIAL_RENDER_VERSES = 24;
 const VERSE_RENDER_CHUNK = 16;
 
 function parseTextMarkupRuns(markup) {
+  markup = quranDisplayText(markup);
   const entries = [];
   const activeRules = [];
   const tokenPattern = /<tajweed\b[^>]*>|<\/tajweed>|<span class=end>[\s\S]*?<\/span>/g;
@@ -1274,6 +1283,19 @@ function showToast(message) {
   toastTimer = setTimeout(() => elements.toast.classList.remove("show"), 1800);
 }
 
+function hideInstallButton() {
+  elements.installButton.hidden = true;
+}
+
+function showInstallHelp() {
+  const isAppleMobile = /iphone|ipad|ipod/i.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  elements.installHelpMessage.textContent = isAppleMobile
+    ? "اضغط زر المشاركة في المتصفح، ثم اختر «إضافة إلى الشاشة الرئيسية»."
+    : "افتح قائمة المتصفح، ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». يلزم فتح الموقع عبر HTTPS.";
+  elements.installHelp.showModal();
+}
+
 function closeMobilePanel() {
   elements.panel.classList.remove("open");
   elements.mobileChapters.setAttribute("aria-expanded", "false");
@@ -1361,6 +1383,35 @@ document.addEventListener("click", (event) => {
 elements.themeToggle.addEventListener("click", () => {
   setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 });
+elements.installButton.addEventListener("click", async () => {
+  if (!deferredInstallPrompt) {
+    showInstallHelp();
+    return;
+  }
+  const installPrompt = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  try {
+    await installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === "accepted") hideInstallButton();
+  } catch {
+    showInstallHelp();
+  }
+});
+elements.installHelp.addEventListener("click", (event) => {
+  if (event.target === elements.installHelp) elements.installHelp.close();
+});
+document.querySelector("#install-help-close").addEventListener("click", () => elements.installHelp.close());
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  hideInstallButton();
+  showToast("تم تثبيت المصحف على جهازك");
+});
+if (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true) hideInstallButton();
 elements.surahJump.addEventListener("change", () => selectSurah(Number(elements.surahJump.value), 1));
 elements.practiceSurah.addEventListener("change", () => {
   selectSurah(Number(elements.practiceSurah.value), 1);
@@ -1427,8 +1478,10 @@ mushafSwipeArea.addEventListener("touchend", (event) => {
   const deltaY = event.changedTouches[0].clientY - touchStartPoint.y;
   touchStartPoint = null;
   if (Math.abs(deltaX) < 64 || Math.abs(deltaX) < Math.abs(deltaY) * 1.35) return;
-  if (deltaX < 0 && activeSurah < 114) selectSurah(activeSurah + 1);
-  else if (deltaX > 0 && activeSurah > 1) selectSurah(activeSurah - 1);
+  // Move forward in the surah list when the finger travels to the right.
+  const swipeRight = deltaX > 0;
+  if (swipeRight && activeSurah < 114) selectSurah(activeSurah + 1);
+  else if (!swipeRight && activeSurah > 1) selectSurah(activeSurah - 1);
 }, { passive: true });
 mushafSwipeArea.addEventListener("touchcancel", () => { touchStartPoint = null; }, { passive: true });
 document.addEventListener("fullscreenchange", () => {

@@ -7,9 +7,11 @@
     <meta name="description" content="المصحف الشريف برواية حفص مع تلوين أحكام التجويد." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="المصحف المجوّد" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>المصحف المجوّد</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
     <link rel="stylesheet" href="styles.css" />
     <script src="quran-data.js" defer></script>
@@ -25,6 +27,9 @@
         </span>
       </a>
       <div class="top-actions">
+        <button id="install-app" class="install-button" type="button" aria-label="تثبيت الموقع">
+          <span class="install-icon" aria-hidden="true">⇩</span><span class="install-label">تثبيت الموقع</span>
+        </button>
         <label class="search-box" for="quran-search">
           <span aria-hidden="true">⌕</span>
           <input id="quran-search" type="search" placeholder="ابحث في القرآن الكريم" autocomplete="off" />
@@ -60,9 +65,9 @@
           </div>
           <div class="reader-controls" aria-label="إعدادات عرض المصحف">
             <div class="size-controls" aria-label="حجم الخط">
-              <button id="smaller-text" class="size-button" type="button" aria-label="تصغير الخط">−</button>
+              <button id="smaller-text" class="size-button" type="button" aria-label="تصغير الخط" title="تصغير الخط">−</button>
               <span id="size-value" aria-live="polite">٣٢</span>
-              <button id="larger-text" class="size-button" type="button" aria-label="تكبير الخط">+</button>
+              <button id="larger-text" class="size-button" type="button" aria-label="تكبير الخط" title="تكبير الخط">+</button>
             </div>
             <button id="reader-zoom-toggle" class="reader-zoom-toggle" type="button" aria-label="عرض المصحف بملء الشاشة" aria-pressed="false">
               <span id="reader-zoom-icon" aria-hidden="true">⛶</span>
@@ -211,5 +216,12 @@
 
     <div id="search-results" class="search-results" hidden aria-live="polite"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <dialog id="install-help" class="install-help" aria-labelledby="install-help-title">
+      <div class="install-help-content">
+        <h2 id="install-help-title">تثبيت المصحف</h2>
+        <p id="install-help-message"></p>
+        <button id="install-help-close" class="primary-button" type="button">حسنًا</button>
+      </div>
+    </dialog>
   </body>
 </html>

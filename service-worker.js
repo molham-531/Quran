@@ -1,4 +1,4 @@
-const CACHE_NAME = "mushaf-static-v4";
+const CACHE_NAME = "mushaf-static-v10";
 const APP_SHELL = [
   "./index.html",
   "./styles.css",
@@ -6,6 +6,7 @@ const APP_SHELL = [
   "./quran-data.js",
   "./manifest.webmanifest",
   "./icon.svg",
+  "./icon-maskable.svg",
   "./icons/icon-180.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
