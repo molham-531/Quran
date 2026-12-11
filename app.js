@@ -292,7 +292,7 @@ function practiceRangeText(includeBismillah = false) {
     });
     range.unshift(bismillah);
   }
-  return range.join(" ۞ ");
+  return range.join("، ");
 }
 
 function normalizedPracticeText(text) {
@@ -821,10 +821,10 @@ function applyTajweedHighlights() {
 }
 
 function quranDisplayText(text) {
-  // Hide unsupported small high-zero marks that render as empty circles in this font.
+  // Hide Quranic ornament and stop glyphs that render as circle placeholders in this font.
   return text
     .replace(/\u0672/g, "\u0670")
-    .replace(/[\u06DF\u06E0]/g, "");
+    .replace(/[\u06DE-\u06E0\u06EA-\u06EC]/g, "");
 }
 
 function isWaqfSign(character) {
