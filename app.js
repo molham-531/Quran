@@ -824,7 +824,7 @@ function quranDisplayText(text) {
   // Hide Quranic ornament and stop glyphs that render as circle placeholders in this font.
   return text
     .replace(/\u0672/g, "\u0670")
-    .replace(/[\u06DE-\u06E0\u06EA-\u06EC]/g, "");
+    .replace(/[\u06DE-\u06E0\u06EA-\u06ED]/g, "");
 }
 
 function isWaqfSign(character) {
