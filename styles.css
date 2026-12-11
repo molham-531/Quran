@@ -288,8 +288,8 @@ button { color: inherit; }
   word-spacing: normal;
   font-feature-settings: "kern" 1, "mark" 1;
 }
-.load-previous-verses { display: block; margin: 0 auto 13px; padding: 8px 13px; color: #457252; background: #f1f6ed; border: 1px solid #d9e7d5; border-radius: 999px; cursor: pointer; font-size: 11px; transition: transform .18s ease, background .18s ease; }
-.load-previous-verses:hover { transform: translateY(-1px); background: #e8f1e4; }
+.verse-loader-sentinel { height: 1px; }
+.verse-loader-sentinel[hidden] { display: none; }
 
 .quran-text::selection,
 .quran-text *::selection,
@@ -749,6 +749,9 @@ body.reader-zoom .reader-controls {
   box-shadow: 0 5px 18px rgba(30, 38, 28, .12);
   transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s;
 }
+body.reader-zoom .color-key-toggle { display: inline-flex; }
+body:not(.reader-zoom) .color-key-toggle { display: none; }
+body.reader-zoom.color-key-hidden .color-key { display: none; }
 body.reader-zoom.reader-controls-hidden .reader-controls {
   opacity: 0;
   transform: translateY(-14px);
@@ -901,7 +904,6 @@ body.reader-zoom .source-note { display: none; }
 }
 :root[data-theme="dark"] .surah-title-wrap h1,
 :root[data-theme="dark"] .quran-text { color: var(--quran-ink); }
-:root[data-theme="dark"] .load-previous-verses { color: #d1e3c8; background: #2e3b2e; border-color: #4c624b; }
 :root[data-theme="dark"] .bismillah { color: #e2d7c1; }
 :root[data-theme="dark"] .ayah-number { color: #d6bd7e; border-color: #786a49; }
 :root[data-theme="dark"] .rule.slnt,

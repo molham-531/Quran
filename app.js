@@ -25,13 +25,15 @@ const elements = {
   surahJump: document.querySelector("#surah-jump"),
   text: document.querySelector("#quran-text"),
   bismillah: document.querySelector("#bismillah"),
-  previousVerses: document.querySelector("#load-previous-verses"),
+  previousVerseSentinel: document.querySelector("#previous-verse-sentinel"),
   shell: document.querySelector(".site-shell"),
   loading: document.querySelector("#loading-message"),
   error: document.querySelector("#error-message"),
   search: document.querySelector("#quran-search"),
   searchResults: document.querySelector("#search-results"),
   size: document.querySelector("#size-value"),
+  colorKey: document.querySelector(".color-key"),
+  colorKeyToggle: document.querySelector("#color-key-toggle"),
   zoomToggle: document.querySelector("#reader-zoom-toggle"),
   readerControls: document.querySelector(".reader-controls"),
   zoomLabel: document.querySelector("#reader-zoom-label"),
@@ -90,6 +92,7 @@ let deferredInstallPrompt = null;
 let scrollBeforeZoom = 0;
 let prewarmGeneration = 0;
 let readingProgressObserver;
+let previousVerseObserver;
 let touchStartPoint = null;
 let surahRenderGeneration = 0;
 let renderedVerseStartIndex = 0;
@@ -1147,10 +1150,19 @@ function loadPreviousVerseChunk() {
   const oldTop = elements.text.getBoundingClientRect().top;
   renderVerseRange(activeChapterVerses, start, renderedVerseStartIndex, true);
   renderedVerseStartIndex = start;
-  elements.previousVerses.hidden = start === 0;
+  elements.previousVerseSentinel.hidden = start === 0;
   const shift = elements.text.getBoundingClientRect().top - oldTop;
   if (document.body.classList.contains("reader-zoom")) elements.shell.scrollTop += shift;
   else window.scrollBy(0, shift);
+}
+
+function observePreviousVerses() {
+  previousVerseObserver?.disconnect();
+  if (!("IntersectionObserver" in window)) return;
+  previousVerseObserver = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) loadPreviousVerseChunk();
+  }, { rootMargin: "120px 0px 0px 0px", threshold: 0 });
+  previousVerseObserver.observe(elements.previousVerseSentinel);
 }
 
 function renderSurah(surahId, focusAyah = null) {
@@ -1179,7 +1191,7 @@ function renderSurah(surahId, focusAyah = null) {
   const requestedIndex = targetAyah ? targetAyah - 1 : 0;
   renderedVerseStartIndex = Math.max(0, requestedIndex - Math.floor(INITIAL_RENDER_VERSES / 2));
   renderedVerseEndIndex = Math.min(renderedVerseStartIndex + INITIAL_RENDER_VERSES, chapterVerses.length);
-  elements.previousVerses.hidden = renderedVerseStartIndex === 0;
+  elements.previousVerseSentinel.hidden = renderedVerseStartIndex === 0;
 
   elements.bismillah.replaceChildren();
   elements.bismillah.hidden = !chapter.bismillah_pre;
@@ -1204,6 +1216,7 @@ function renderSurah(surahId, focusAyah = null) {
   else window.scrollTo({ top: 0, behavior: "auto" });
   requestAnimationFrame(() => {
     observeReadingProgress();
+    observePreviousVerses();
     if (targetAyah) {
       document.querySelector(`#verse-${chapter.id}-${targetAyah}`)?.scrollIntoView({ block: "center", behavior: "auto" });
     }
@@ -1317,6 +1330,12 @@ async function setReaderZoom(enabled, exitBrowserFullscreen = true) {
   document.body.classList.toggle("reader-zoom", enabled);
   document.body.classList.remove("reader-controls-hidden");
   elements.readerControls.inert = false;
+  if (enabled) {
+    document.body.classList.remove("color-key-hidden");
+    elements.colorKeyToggle.setAttribute("aria-expanded", "true");
+    elements.colorKeyToggle.setAttribute("aria-label", "إخفاء مفتاح الألوان");
+    elements.colorKeyToggle.title = "إخفاء مفتاح الألوان";
+  }
   elements.zoomToggle.setAttribute("aria-pressed", String(enabled));
   elements.zoomToggle.setAttribute("aria-label", enabled ? "إنهاء وضع ملء الشاشة" : "عرض المصحف بملء الشاشة");
   elements.zoomLabel.textContent = enabled ? "إنهاء ملء الشاشة" : "ملء الشاشة";
@@ -1454,9 +1473,15 @@ elements.practiceAnswer.addEventListener("keydown", (event) => {
 elements.recordToggle.addEventListener("click", toggleAudioRecording);
 elements.audioReviewAgain.addEventListener("click", () => gradeAudioRecitation(false));
 elements.audioMarkMastered.addEventListener("click", () => gradeAudioRecitation(true));
-elements.previousVerses.addEventListener("click", loadPreviousVerseChunk);
 elements.zoomToggle.addEventListener("click", () => {
   setReaderZoom(!document.body.classList.contains("reader-zoom"));
+});
+elements.colorKeyToggle.addEventListener("click", () => {
+  const hidden = document.body.classList.toggle("color-key-hidden");
+  const label = hidden ? "إظهار مفتاح الألوان" : "إخفاء مفتاح الألوان";
+  elements.colorKeyToggle.setAttribute("aria-expanded", String(!hidden));
+  elements.colorKeyToggle.setAttribute("aria-label", label);
+  elements.colorKeyToggle.title = label;
 });
 elements.shell.addEventListener("scroll", () => {
   if (!document.body.classList.contains("reader-zoom")) return;

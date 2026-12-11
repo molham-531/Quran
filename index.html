@@ -69,6 +69,9 @@
               <span id="size-value" aria-live="polite">٣٢</span>
               <button id="larger-text" class="size-button" type="button" aria-label="تكبير الخط" title="تكبير الخط">+</button>
             </div>
+            <button id="color-key-toggle" class="reader-zoom-toggle color-key-toggle" type="button" aria-label="إخفاء مفتاح الألوان" aria-expanded="true" title="إخفاء مفتاح الألوان">
+              <span aria-hidden="true">🎨</span>
+            </button>
             <button id="reader-zoom-toggle" class="reader-zoom-toggle" type="button" aria-label="عرض المصحف بملء الشاشة" aria-pressed="false">
               <span id="reader-zoom-icon" aria-hidden="true">⛶</span>
               <span id="reader-zoom-label">ملء الشاشة</span>
@@ -88,7 +91,7 @@
             <button id="next-surah" class="page-nav" type="button" aria-label="السورة التالية">›</button>
           </div>
           <div id="bismillah" class="bismillah" hidden aria-label="بسم الله الرحمن الرحيم"></div>
-          <button id="load-previous-verses" class="load-previous-verses" type="button" hidden>تحميل الآيات السابقة</button>
+          <div id="previous-verse-sentinel" class="verse-loader-sentinel" aria-hidden="true"></div>
           <div id="quran-text" class="quran-text" lang="ar" dir="rtl" aria-live="polite"></div>
           <div id="loading-message" class="loading-message" role="status">يتم تجهيز المصحف…</div>
           <div id="error-message" class="error-message" role="alert" hidden>

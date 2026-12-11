@@ -1,4 +1,4 @@
-const CACHE_NAME = "mushaf-static-v10";
+const CACHE_NAME = "mushaf-static-v11";
 const APP_SHELL = [
   "./index.html",
   "./styles.css",
