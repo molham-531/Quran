@@ -749,7 +749,15 @@ body.reader-zoom .reader-controls {
   box-shadow: 0 5px 18px rgba(30, 38, 28, .12);
   transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s;
 }
-body.reader-zoom .color-key-toggle { display: inline-flex; }
+body.reader-zoom .color-key-toggle {
+  position: fixed;
+  z-index: 121;
+  inset-block-start: 8px;
+  inset-inline-start: 12px;
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+}
 body:not(.reader-zoom) .color-key-toggle { display: none; }
 body.reader-zoom.color-key-hidden .color-key { display: none; }
 body.reader-zoom.reader-controls-hidden .reader-controls {
