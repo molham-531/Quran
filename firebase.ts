@@ -1,7 +1,7 @@
 import { getApp, getApps, initializeApp } from 'firebase/app'
 import {
   browserLocalPersistence, createUserWithEmailAndPassword, getAuth, GoogleAuthProvider,
-  onAuthStateChanged, sendPasswordResetEmail, setPersistence, signInWithEmailAndPassword,
+  onAuthStateChanged, reload, sendEmailVerification, sendPasswordResetEmail, setPersistence, signInWithEmailAndPassword,
   signInWithPopup, signInWithRedirect, signOut, type User,
 } from 'firebase/auth'
 import { doc, getDoc, getFirestore, serverTimestamp, setDoc } from 'firebase/firestore'
@@ -18,7 +18,7 @@ export type AccountAudioTrack = { audioUrl: string; ayahs: [number, number, numb
 export type AccountAudioState = 'device' | 'cloud' | 'none'
 
 const config = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyCpBWZFCNRvtwwdC88WHtQgg3vo48C8oQ',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyCpBWzFCHRvtwwdC88WHtrQgq3vo48C8oQ',
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'quran-1bc60.firebaseapp.com',
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'quran-1bc60',
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'quran-1bc60.firebasestorage.app',
@@ -38,7 +38,7 @@ export function keepAuthOnDevice() {
   return firebaseAuth ? setPersistence(firebaseAuth, browserLocalPersistence) : Promise.resolve()
 }
 
-export { createUserWithEmailAndPassword, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, signOut }
+export { createUserWithEmailAndPassword, GoogleAuthProvider, onAuthStateChanged, reload, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, signOut }
 export type { User }
 
 const emptyProgress: SavedProgress = { ayahs: [] }
