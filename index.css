@@ -407,8 +407,7 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
 .focus-mode .main-layout { display: block; width: 100vw; max-width: 100vw; margin: 0; padding: 0; }
 .focus-mode .reader-column { width: 100%; max-width: 100vw; min-width: 0; padding: 50px clamp(8px, 1.5vw, 22px) 118px; }
 .focus-mode .reader-toolbar, .focus-mode .reader-pagination, .focus-mode .reader-tip { display: none; }
-.focus-mode .mushaf-card { width: 100%; max-width: 100%; min-width: 0; min-height: calc(100dvh - 90px); padding: 35px clamp(8px, 1vw, 16px) 45px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
-.focus-mode .mushaf-card::before, .focus-mode .mushaf-card::after { display: none; }
+.focus-mode .mushaf-card { width: 100%; max-width: 1520px; min-width: 0; min-height: 0; height: auto; margin-inline: auto; padding: 35px clamp(18px, 2.5vw, 38px) 45px; border-radius: 20px; }
 .focus-mode .surah-title-area { max-width: 800px; margin: 23px auto 20px; min-height: 118px; }
 .focus-mode .surah-heading h1 { font-size: 36px; }
 .focus-mode .ayahs-area { width: 100%; max-width: none; padding: 20px clamp(4px, .8vw, 12px) 12px; }
@@ -576,7 +575,7 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
   .legend-dot { width: 9px; height: 9px; }
   .legend-info { width: 14px; height: 14px; }
   .focus-mode .reader-column { padding: 40px 5px 100px; }
-  .focus-mode .mushaf-card { min-height: 100dvh; padding: 30px 2px 40px; }
+  .focus-mode .mushaf-card { min-height: 0; height: auto; padding: 30px 12px 40px; }
   .focus-mode .surah-title-area { margin-top: 35px; }
   .focus-mode .surah-heading h1 { font-size: 31px; }
   .focus-mode .ayahs-area { padding: 20px 2px 12px; }
