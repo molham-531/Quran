@@ -84,7 +84,7 @@ export default function MemorizationPanel(props: Props) {
           <button className={props.mask === 'random' ? 'active' : ''} onClick={() => props.onMask('random')}><Sparkles size={14} /> عشوائي</button>
         </div>
         <button className={`button-primary full-width listen-button ${props.listening ? 'listening' : ''}`} onClick={props.onListen}>{props.listening ? <><MicOff size={16} /> إيقاف التسميع</> : <><Mic size={16} /> ابدأ التسميع الصوتي</>}</button>
-        {props.transcript && <div className="transcript-box"><span>ما التقطه المتصفح</span><p className="recognized-words">{props.spokenWords.length ? props.spokenWords.map((word, index) => <span key={`${index}-${word.text}`} className={word.correct ? 'recognized-correct' : 'recognized-wrong'}>{word.text} </span>) : props.transcript}</p></div>}
+        {(props.transcript || props.listening) && <div className="transcript-box" aria-live="polite"><span>ما التقطه المتصفح</span><p className="recognized-words">{props.spokenWords.length ? props.spokenWords.map((word, index) => <span key={`${index}-${word.text}`} className={word.correct ? 'recognized-correct' : 'recognized-wrong'}>{word.text} </span>) : props.transcript || 'جارٍ التقاط تلاوتك…'}</p></div>}
         {props.speechError && <div className="speech-note">{props.speechError}</div>}
         <div className="speech-note">يعتمد التعرف الصوتي على دعم المتصفح للغة العربية.</div>
       </div>}

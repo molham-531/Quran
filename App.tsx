@@ -544,7 +544,7 @@ export default function App() {
     playAt(0, createAudio(0))
   }, [showToast, stopPlayback])
 
-  const startRangeClipPlayback = useCallback((url: string, repeats: number) => {
+  const startRangeClipPlayback = useCallback((surah: number, fromAyah: number, toAyah: number, edition: string, items: Ayah[], repeats: number) => {
     stopPlayback()
     const run = ++playbackRun.current
     const audio = new Audio()
@@ -554,6 +554,7 @@ export default function App() {
     setPlaying(false)
     setRepeatProgress(1)
     let repetition = 1
+    let fallbackStarted = false
     const clearObjectUrl = () => {
       if (clipObjectUrlRef.current) URL.revokeObjectURL(clipObjectUrlRef.current)
       clipObjectUrlRef.current = null
@@ -568,6 +569,17 @@ export default function App() {
       setActiveAudioAyah(null)
       audioRef.current = null
       showToast(message)
+    }
+    const fallbackToAyahQueue = () => {
+      if (run !== playbackRun.current || fallbackStarted) return
+      fallbackStarted = true
+      clearObjectUrl()
+      audio.pause()
+      audio.onerror = null
+      audio.onended = null
+      audioRef.current = null
+      showToast('تعذّر إعداد المقطع المتصل؛ أحاول تشغيل الآيات بالتتابع.')
+      startContinuousPlayback(items, repeats, edition)
     }
 
     audio.onplaying = () => { setPreparingAudio(false); setPlaying(true) }
@@ -586,9 +598,14 @@ export default function App() {
         setActiveAudioAyah(null)
       }
     }
-    audio.onerror = () => fail('تعذّر فتح مقطع الآيات. قد تحجب سياسة Knox نطاق api.mp3quran.net؛ جرّب السماح به على الجهاز.')
+    audio.onerror = fallbackToAyahQueue
 
     const prepareAndPlay = async () => {
+      let url: string | null
+      try { url = await ayahRangeAudioUrl(surah, fromAyah, toAyah, edition) }
+      catch { fallbackToAyahQueue(); return }
+      if (run !== playbackRun.current) return
+      if (!url) { fallbackToAyahQueue(); return }
       let source = url
       let ready = false
       for (let attempt = 0; attempt < 8 && run === playbackRun.current; attempt += 1) {
@@ -619,11 +636,12 @@ export default function App() {
           ready = true
           break
         }
-        throw new Error(`HTTP ${response.status}`)
+        fallbackToAyahQueue()
+        return
       }
       if (run !== playbackRun.current) return
       if (!ready) {
-        fail('استغرق إعداد مقطع الآيات وقتًا طويلًا. حاول تشغيل المدى مرة أخرى بعد قليل.')
+        fallbackToAyahQueue()
         return
       }
       audio.src = source
@@ -633,8 +651,8 @@ export default function App() {
         fail(name === 'NotAllowedError' ? 'المتصفح منع تشغيل الصوت بعد تجهيز المقطع. اضغط تشغيل مرة أخرى.' : 'تعذّر بدء مقطع الآيات؛ تحقق من اتصال الجهاز بخادم الصوت.')
       })
     }
-    void prepareAndPlay().catch(() => fail('تعذّر تجهيز مقطع الآيات. تحقق من اتصال الجهاز وحاول مجددًا.'))
-  }, [showToast, stopPlayback])
+    void prepareAndPlay().catch(() => fallbackToAyahQueue())
+  }, [showToast, startContinuousPlayback, stopPlayback])
 
   const playRange = () => {
     const selected = ayahs.filter((ayah) => {
@@ -645,12 +663,7 @@ export default function App() {
       showToast('حدد مدى آيات موجوداً في المقطع الحالي أولاً')
       return
     }
-    const clipUrl = ayahRangeAudioUrl(surahNumber, rangeStart, rangeEnd, reciter)
-    if (clipUrl) {
-      startRangeClipPlayback(clipUrl, repeatCount)
-      return
-    }
-    startContinuousPlayback(selected, repeatCount, reciter)
+    startRangeClipPlayback(surahNumber, rangeStart, rangeEnd, reciter, selected, repeatCount)
   }
 
   const playSingleAyah = (ayah: Ayah, edition = reciter) => startPlayback([ayah], 1, edition)

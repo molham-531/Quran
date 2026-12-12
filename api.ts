@@ -106,11 +106,40 @@ export function ayahAudioUrl(ayahNumber: number, edition: string) {
   return `${CDN}/audio/128/${edition}/${ayahNumber}.mp3`
 }
 
-export function ayahRangeAudioUrl(surahNumber: number, fromAyah: number, toAyah: number, edition: string) {
-  // Keep the selection in one continuous surah recording. MP3Quran prepares a
-  // single clip, avoiding per-ayah audio restarts on mobile browsers.
-  if (edition !== 'ar.husary') return null
-  return `https://api.mp3quran.net/v4/recitations/mahmoud-husary/r1/surahs/${surahNumber}/clip?ayah=${fromAyah}-${toAyah}`
+const mp3QuranReciterSearch: Record<string, string> = {
+  'ar.minshawi': 'minshawi',
+  'ar.alafasy': 'alafasy',
+}
+const mp3QuranRecitationCache: Record<string, string> = { 'ar.husary': 'mahmoud-husary/r1' }
+
+export async function ayahRangeAudioUrl(surahNumber: number, fromAyah: number, toAyah: number, edition: string) {
+  // Use a single continuous recording clip so mobile playback does not stop at
+  // every verse boundary. Resolve the same reciters offered in the player.
+  let recitationCode = mp3QuranRecitationCache[edition]
+  if (!recitationCode) {
+    const query = mp3QuranReciterSearch[edition]
+    if (!query) return null
+    const recitersResponse = await fetch(`https://api.mp3quran.net/v4/reciters?q=${encodeURIComponent(query)}`)
+    if (!recitersResponse.ok) throw new Error('تعذّر البحث عن القارئ')
+    const recitersData = await recitersResponse.json() as { data?: { code: string }[] }
+    const reciterCode = recitersData.data?.[0]?.code
+    if (!reciterCode) throw new Error('القارئ غير متوفر لخدمة المقاطع')
+
+    const recitationsResponse = await fetch(`https://api.mp3quran.net/v4/recitations?reciter=${encodeURIComponent(reciterCode)}&riwayah=hafs_an_asim&has=ayah_timings&all=true`)
+    if (!recitationsResponse.ok) throw new Error('لا توجد بيانات توقيت لهذا القارئ')
+    const recitationsData = await recitationsResponse.json() as {
+      data?: { code: string; style?: string; has_ayah_timings?: boolean; coverage?: { surahs?: number[] }; riwayahs?: { code: string }[] }[]
+    }
+    const recitation = recitationsData.data?.find((item) =>
+      item.has_ayah_timings !== false && item.coverage?.surahs?.includes(surahNumber) &&
+      item.riwayahs?.some((riwayah) => riwayah.code === 'hafs_an_asim'),
+    ) ?? recitationsData.data?.find((item) => item.has_ayah_timings !== false && item.coverage?.surahs?.includes(surahNumber))
+    if (!recitation) throw new Error('لا يتوفر مدى متصل لهذه السورة عند هذا القارئ')
+    recitationCode = recitation.code
+    mp3QuranRecitationCache[edition] = recitationCode
+  }
+  const encodedCode = recitationCode.split('/').map(encodeURIComponent).join('/')
+  return `https://api.mp3quran.net/v4/recitations/${encodedCode}/surahs/${surahNumber}/clip?ayah=${fromAyah}-${toAyah}`
 }
 
 export function surahAudioUrl(surahNumber: number, edition: string) {
