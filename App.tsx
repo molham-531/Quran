@@ -4,7 +4,7 @@ import {
   CircleHelp, Clock3, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, Maximize2,
   Moon, Palette, Search, Sun, X,
 } from 'lucide-react'
-import { ayahAudioUrl, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, searchQuran } from './api'
+import { ayahAudioUrl, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, searchQuran, surahAudioUrl } from './api'
 import type { Ayah, BrowseMode, SurahMeta, TajweedRule, ViewMode } from './types'
 import { fallbackSurahs, sampleAyahs, tajweedRules } from './data'
 import { normalizeArabic } from './tajweed'
@@ -16,6 +16,7 @@ import PwaInstallButton from './PwaInstallButton'
 type SearchMatch = Ayah & { surah: SurahMeta }
 type SavedAyah = { surah: number; ayah: number }
 type SavedState = { ayahs: SavedAyah[]; lastRead?: { browseMode: BrowseMode; browseId: number; surah: number; ayah: number } }
+type CachedContent = { browseMode: BrowseMode; browseId: number; ayahs: Ayah[] }
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -66,6 +67,7 @@ export default function App() {
   const [repeatCount, setRepeatCount] = useState(3)
   const [reciter, setReciter] = useState('ar.husary')
   const [playing, setPlaying] = useState(false)
+  const [preparingAudio, setPreparingAudio] = useState(false)
   const [listenPromptAyah, setListenPromptAyah] = useState<Ayah | null>(null)
   const [reciterPickerAyah, setReciterPickerAyah] = useState<Ayah | null>(null)
   const [activeAudioAyah, setActiveAudioAyah] = useState<number | null>(null)
@@ -80,6 +82,9 @@ export default function App() {
   const [retryKey, setRetryKey] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const audioContextRef = useRef<AudioContext | null>(null)
+  const audioSourcesRef = useRef<AudioBufferSourceNode[]>([])
+  const audioTimersRef = useRef<number[]>([])
   const playbackRun = useRef(0)
   const speechRef = useRef<any>(null)
   const revealTimers = useRef<Record<string, number>>({})
@@ -121,6 +126,7 @@ export default function App() {
       const verses = response.ayahs ?? []
       if (!verses.length) throw new Error('لا توجد آيات في هذا الموضع')
       setAyahs(verses)
+      try { localStorage.setItem('ward:last-content', JSON.stringify({ browseMode, browseId, ayahs: verses } satisfies CachedContent)) } catch { /* Cached reading is optional when storage is full. */ }
       if (verses[0].surah?.number) setSurahNumber(verses[0].surah.number)
       const requested = requestedAyah.current
       const initial = requested && verses.some((ayah) => ayah.numberInSurah === requested) ? requested : verses[0].numberInSurah
@@ -130,10 +136,31 @@ export default function App() {
       setRangeEnd(Math.max(initial, Math.min(initial + 6, verses[verses.length - 1].numberInSurah)))
     }).catch((error: unknown) => {
       if ((error as Error)?.name === 'AbortError') return
-      setLoadError('تعذّر تحميل الصفحة الآن. يمكنك متابعة القراءة التجريبية أو المحاولة مجدداً.')
-      if (browseMode === 'surah' && browseId === 1) setAyahs(sampleAyahs)
-      else setAyahs([])
-    }).finally(() => setLoading(false))
+      let cached: CachedContent | null = null
+      try {
+        const value = localStorage.getItem('ward:last-content')
+        if (value) cached = JSON.parse(value) as CachedContent
+      } catch { cached = null }
+      if (cached?.browseMode === browseMode && cached.browseId === browseId && cached.ayahs.length) {
+        setAyahs(cached.ayahs)
+        if (cached.ayahs[0].surah?.number) setSurahNumber(cached.ayahs[0].surah.number)
+        const first = cached.ayahs[0].numberInSurah || 1
+        setSelectedAyah(first)
+        setRangeStart(first)
+        setRangeEnd(Math.min(first + 6, cached.ayahs[cached.ayahs.length - 1].numberInSurah))
+        setLoadError('تعذّر الاتصال بخدمة القرآن؛ نعرض نسخة هذا الموضع المحفوظة على الجهاز.')
+      } else {
+        const offline = typeof navigator !== 'undefined' && !navigator.onLine
+        setLoadError(offline
+          ? 'الهاتف غير متصل بالإنترنت ولا توجد نسخة محفوظة لهذا الموضع. اتصل بالإنترنت ثم اضغط «حاول مجدداً».'
+          : 'تعذّر الاتصال بخدمة القرآن. تحقق من اتصال الهاتف بالإنترنت ثم اضغط «حاول مجدداً».')
+        if (browseMode === 'surah' && browseId === 1) {
+          setAyahs(sampleAyahs)
+          setLoadError((message) => `${message} المعروض حالياً نص تجريبي لسورة الفاتحة.`)
+        }
+        else setAyahs([])
+      }
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
     // lastRead is the initial bookmark; subsequent navigation is driven by browseMode/browseId.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -238,6 +265,9 @@ export default function App() {
   useEffect(() => () => {
     playbackRun.current += 1
     audioRef.current?.pause()
+    audioSourcesRef.current.forEach((source) => { try { source.stop() } catch { /* Already ended. */ } })
+    audioTimersRef.current.forEach(window.clearTimeout)
+    if (audioContextRef.current && audioContextRef.current.state !== 'closed') void audioContextRef.current.close()
     speechRef.current?.stop?.()
     Object.values(revealTimers.current).forEach(window.clearTimeout)
   }, [])
@@ -343,6 +373,18 @@ export default function App() {
     playbackRun.current += 1
     audioRef.current?.pause()
     audioRef.current = null
+    audioSourcesRef.current.forEach((source) => {
+      source.onended = null
+      try { source.stop() } catch { /* A source may already have ended. */ }
+      source.disconnect()
+    })
+    audioSourcesRef.current = []
+    audioTimersRef.current.forEach(window.clearTimeout)
+    audioTimersRef.current = []
+    const context = audioContextRef.current
+    audioContextRef.current = null
+    if (context && context.state !== 'closed') void context.close()
+    setPreparingAudio(false)
     setPlaying(false)
     setActiveAudioAyah(null)
   }, [])
@@ -351,10 +393,12 @@ export default function App() {
     if (!items.length) return
     stopPlayback()
     const run = ++playbackRun.current
+    setPreparingAudio(false)
     setPlaying(true)
     const play = (index: number, repetition: number) => {
       if (run !== playbackRun.current) return
       if (index >= items.length) {
+        audioRef.current = null
         setPlaying(false)
         setActiveAudioAyah(null)
         return
@@ -373,16 +417,108 @@ export default function App() {
         if (run !== playbackRun.current) return
         setPlaying(false)
         setActiveAudioAyah(null)
+        audioRef.current = null
         showToast('تعذّر تشغيل التلاوة الصوتية. تحقق من اتصالك بالإنترنت.')
       }
       void audio.play().catch(() => {
         if (run === playbackRun.current) {
           setPlaying(false)
+          audioRef.current = null
+          setActiveAudioAyah(null)
           showToast('تعذّر بدء التلاوة؛ قد يمنع المتصفح تشغيل الصوت.')
         }
       })
     }
     play(0, 1)
+  }, [showToast, stopPlayback])
+
+  const startContinuousPlayback = useCallback((items: Ayah[], repeats: number, edition: string) => {
+    if (!items.length) return
+    const AudioContextConstructor = window.AudioContext
+    if (!AudioContextConstructor) {
+      showToast('التشغيل المتصل غير مدعوم في هذا المتصفح. حدّث المتصفح ثم حاول مجدداً.')
+      return
+    }
+
+    stopPlayback()
+    const run = ++playbackRun.current
+    const context = new AudioContextConstructor()
+    audioContextRef.current = context
+    setPreparingAudio(true)
+    setRepeatProgress(1)
+
+    void (async () => {
+      try {
+        // Resume immediately during the button gesture so mobile browsers allow playback.
+        await context.resume()
+        const uniqueItems = [...new Map(items.map((ayah) => [ayah.number, ayah])).values()]
+        const buffers = new Map<number, AudioBuffer>()
+        let nextItem = 0
+        const workers = Array.from({ length: Math.min(4, uniqueItems.length) }, async () => {
+          while (run === playbackRun.current) {
+            const index = nextItem++
+            if (index >= uniqueItems.length) return
+            const ayah = uniqueItems[index]
+            const response = await fetch(ayahAudioUrl(ayah.number, edition), { cache: 'force-cache' })
+            if (!response.ok) throw new Error(`audio ${response.status}`)
+            const encoded = await response.arrayBuffer()
+            const decoded = await context.decodeAudioData(encoded)
+            buffers.set(ayah.number, decoded)
+          }
+        })
+        await Promise.all(workers)
+        if (run !== playbackRun.current) return
+
+        const sequence = Array.from({ length: repeats }, (_, repetition) =>
+          items.map((ayah) => ({ ayah, repetition: repetition + 1 })),
+        ).flat()
+        let startAt = context.currentTime + 0.12
+        setPreparingAudio(false)
+        setPlaying(true)
+        sequence.forEach(({ ayah, repetition }, index) => {
+          const buffer = buffers.get(ayah.number)
+          if (!buffer) throw new Error('missing decoded ayah')
+          const source = context.createBufferSource()
+          source.buffer = buffer
+          source.connect(context.destination)
+          audioSourcesRef.current.push(source)
+          source.start(startAt)
+          const delay = Math.max(0, (startAt - context.currentTime) * 1000)
+          const timer = window.setTimeout(() => {
+            if (run !== playbackRun.current) return
+            setActiveAudioAyah(ayah.number)
+            setRepeatProgress(repetition)
+          }, delay)
+          audioTimersRef.current.push(timer)
+          if (index === 0) setActiveAudioAyah(ayah.number)
+          if (index === sequence.length - 1) {
+            source.onended = () => {
+              if (run !== playbackRun.current) return
+              audioSourcesRef.current = []
+              audioTimersRef.current.forEach(window.clearTimeout)
+              audioTimersRef.current = []
+              audioContextRef.current = null
+              setPlaying(false)
+              setActiveAudioAyah(null)
+              if (context.state !== 'closed') void context.close()
+            }
+          }
+          startAt += buffer.duration
+        })
+      } catch {
+        if (run !== playbackRun.current) return
+        audioSourcesRef.current.forEach((source) => { try { source.stop() } catch { /* Not started yet. */ } })
+        audioSourcesRef.current = []
+        audioTimersRef.current.forEach(window.clearTimeout)
+        audioTimersRef.current = []
+        audioContextRef.current = null
+        if (context.state !== 'closed') void context.close()
+        setPreparingAudio(false)
+        setPlaying(false)
+        setActiveAudioAyah(null)
+        showToast('تعذّر تجهيز التلاوة. تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.')
+      }
+    })()
   }, [showToast, stopPlayback])
 
   const playRange = () => {
@@ -394,10 +530,37 @@ export default function App() {
       showToast('حدد مدى آيات موجوداً في المقطع الحالي أولاً')
       return
     }
-    startPlayback(selected, repeatCount, reciter)
+    startContinuousPlayback(selected, repeatCount, reciter)
   }
 
   const playSingleAyah = (ayah: Ayah, edition = reciter) => startPlayback([ayah], 1, edition)
+
+  const playFullSurah = () => {
+    stopPlayback()
+    const run = ++playbackRun.current
+    const audio = new Audio(surahAudioUrl(surahNumber, reciter))
+    audioRef.current = audio
+    setPreparingAudio(false)
+    setActiveAudioAyah(null)
+    setPlaying(true)
+    audio.onended = () => {
+      if (run !== playbackRun.current) return
+      audioRef.current = null
+      setPlaying(false)
+    }
+    audio.onerror = () => {
+      if (run !== playbackRun.current) return
+      audioRef.current = null
+      setPlaying(false)
+      showToast('تعذّر تحميل تلاوة السورة كاملة لهذا القارئ. تحقق من الاتصال وحاول مجدداً.')
+    }
+    void audio.play().catch(() => {
+      if (run !== playbackRun.current) return
+      audioRef.current = null
+      setPlaying(false)
+      showToast('تعذّر بدء التلاوة؛ قد يمنع المتصفح تشغيل الصوت.')
+    })
+  }
 
   const handleAyahClick = (ayah: Ayah) => {
     if (playing) stopPlayback()
@@ -582,7 +745,7 @@ export default function App() {
             mode={viewMode} onMode={setViewMode} start={rangeStart} end={rangeEnd} max={maxAyah}
             onRange={(start, end) => { setRangeStart(Math.max(1, Math.min(start, maxAyah))); setRangeEnd(Math.max(start, Math.min(end, maxAyah))) }}
             repeat={repeatCount} onRepeat={setRepeatCount} reciter={reciter} onReciter={setReciter}
-            playing={playing} onPlay={playRange} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
+            playing={playing} preparing={preparingAudio} onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
             listening={listening} onListen={startListening} transcript={transcript} speechError={speechError}
           />
 

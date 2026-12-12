@@ -13,7 +13,9 @@ type Props = {
   reciter: string
   onReciter: (value: string) => void
   playing: boolean
+  preparing: boolean
   onPlay: () => void
+  onPlaySurah: () => void
   onStop: () => void
   mask: 'all' | 'first' | 'random'
   onMask: (value: 'all' | 'first' | 'random') => void
@@ -46,7 +48,7 @@ export default function MemorizationPanel(props: Props) {
       </div>
 
       {props.mode === 'memorize' && <div className="practice-content">
-        <p className="practice-hint">اختر المدى واستمع للآيات بتكرار هادئ.</p>
+        <p className="practice-hint">حدّد الآيات؛ تُتلى متتابعة حتى نهاية المدى، أو شغّل السورة كاملة.</p>
         <div className="range-fields">
           <label>من آية<input type="number" min={1} max={props.max} value={props.start} onChange={(event) => props.onRange(Math.max(1, Number(event.target.value)), props.end)} /></label>
           <span className="range-separator">إلى</span>
@@ -61,7 +63,10 @@ export default function MemorizationPanel(props: Props) {
           <select id="repeat" value={props.repeat} onChange={(event) => props.onRepeat(Number(event.target.value))}>{[1, 2, 3, 5, 10].map((value) => <option key={value} value={value}>{value} {value === 1 ? 'مرة' : 'مرات'}</option>)}</select>
         </div>
         <div className="practice-actions">
-          <button className="button-primary full-width" onClick={props.playing ? props.onStop : props.onPlay}>{props.playing ? <><Headphones size={16} /> إيقاف التلاوة</> : <><Headphones size={16} /> ابدأ التكرار</>}</button>
+          <button className="button-primary full-width" onClick={props.playing || props.preparing ? props.onStop : props.onPlay}>
+            {props.playing ? <><Headphones size={16} /> إيقاف التلاوة</> : props.preparing ? <><Headphones size={16} /> إلغاء التجهيز</> : <><Headphones size={16} /> تلاوة المدى المحدد</>}
+          </button>
+          <button className="button-secondary full-width" onClick={props.onPlaySurah}><Headphones size={15} /> استمع للسورة كاملة</button>
         </div>
       </div>}
 

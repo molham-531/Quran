@@ -18,12 +18,12 @@ function paintWords(words: TajweedWord[], props: Props) {
     const isSpace = word.length === 1 && /^\s+$/u.test(word[0].text)
     if (isSpace) return word[0].text
     const wordKey = `${props.ayahKey}-${wordIndex}`
-    const shouldHide = props.masked !== undefined && (
-      props.masked === 'all' || (props.masked === 'first' && wordIndex > 0) || (props.masked === 'random' && wordIndex > 0 && wordIndex % 3 !== 0)
-    ) && !props.revealed?.[wordKey]
     const accessibleText = word.map((chunk) => chunk.text).join('')
     const quranFontClass = amiriQuranMarks.test(accessibleText) ? 'quran-word-amiri-fallback' : ''
     const isCorrect = props.correctWords?.includes(normalizeArabic(accessibleText))
+    const shouldHide = props.masked !== undefined && (
+      props.masked === 'all' || (props.masked === 'first' && wordIndex > 0) || (props.masked === 'random' && wordIndex > 0 && wordIndex % 3 !== 0)
+    ) && !props.revealed?.[wordKey] && !isCorrect
     return (
       <span
         key={wordKey}

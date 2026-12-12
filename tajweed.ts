@@ -44,7 +44,7 @@ export function parseTajweed(text: string): TajweedChunk[] {
   // AlQuran Cloud uses U+0672 in positions where the Uthmani text needs the
   // superscript alef mark. Normalize before splitting rule runs so U+0670
   // stays attached to its base and cannot be colored as a floating glyph.
-  const quranText = text.replace(/\u0672/gu, '\u0670')
+  const quranText = text.replace(/\u0672/gu, '\u0670').replace(/\u06ED/gu, '')
   let cursor = 0
   for (const match of quranText.matchAll(marker)) {
     const start = match.index ?? 0
