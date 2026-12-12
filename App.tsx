@@ -1045,9 +1045,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
           aria-controls="practice-drawer-content"
           title={practiceDrawerOpen ? 'إخفاء اللوحة' : 'إظهار أوضاع القراءة والحفظ والتسميع'}
         >
-          <Layers3 size={19} />
-          <span className="practice-drawer-toggle-label">الحفظ والتسميع</span>
-          {practiceDrawerOpen ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+          {practiceDrawerOpen ? <X size={17} /> : <Layers3 size={19} />}
+          <span className="sr-only">الحفظ والتسميع</span>
         </button>
         <div id="practice-drawer-content" className="practice-drawer-content" aria-hidden={!practiceDrawerOpen}>
           {practiceDrawerOpen && <MemorizationPanel
