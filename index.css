@@ -317,6 +317,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .word-correct { color: #16803c; text-decoration: underline; text-decoration-color: currentColor; text-decoration-thickness: 1px; text-underline-offset: .13em; }
 .word-correct .tajweed-letter { color: inherit !important; }
 html[data-theme='dark'] .word-correct { color: #7be29b; }
+.word-wrong { color: #df183d; text-decoration: underline; text-decoration-color: currentColor; text-decoration-thickness: 1.5px; text-underline-offset: .13em; }
+.word-wrong .tajweed-letter { color: inherit !important; }
+html[data-theme='dark'] .word-wrong { color: #ff667f; }
+.recognized-words { direction: rtl; }
+.recognized-correct { color: #16803c; }
+.recognized-wrong { color: #df183d; text-decoration: underline; text-decoration-color: currentColor; }
+html[data-theme='dark'] .recognized-correct { color: #7be29b; }
+html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
 .recognition-feedback { width: fit-content; margin: 8px 4px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 20px; color: var(--green-deep); background: var(--green-pale); font-size: 9px; }
 .ayah-controls { max-width: 890px; margin: 16px auto 9px; padding: 11px 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--surface) 88%, transparent); }
 .selected-ayah-label { display: flex; flex-direction: column; gap: 3px; }

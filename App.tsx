@@ -17,6 +17,8 @@ type SearchMatch = Ayah & { surah: SurahMeta }
 type SavedAyah = { surah: number; ayah: number }
 type SavedState = { ayahs: SavedAyah[]; lastRead?: { browseMode: BrowseMode; browseId: number; surah: number; ayah: number } }
 type CachedContent = { browseMode: BrowseMode; browseId: number; ayahs: Ayah[] }
+type SpeechMarks = Record<number, { correct: number[]; wrong: number[] }>
+type SpokenWord = { text: string; correct: boolean }
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -33,25 +35,39 @@ function toSurahMeta(apiSurah: SurahMeta[]): SurahMeta[] {
   return apiSurah.map((surah) => ({ ...surah, name: surah.name.replace(/^سُورَةُ\s*/u, '') }))
 }
 
-function trimAudioSilence(buffer: AudioBuffer) {
-  const threshold = 0.003
-  const padding = Math.round(buffer.sampleRate * 0.012)
-  const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
-  const peakAt = (sample: number) => {
-    let peak = 0
-    for (const channel of channels) {
-      peak = Math.max(peak, Math.abs(channel[sample]))
-    }
-    return peak
+function compareRecitation(targetAyahs: Ayah[], transcript: string) {
+  const targets = targetAyahs.flatMap((ayah) => normalizeArabic(ayah.text).split(' ').filter(Boolean)
+    .map((text, wordIndex) => ({ ayah: ayah.number, wordIndex, text })))
+  const spoken = normalizeArabic(transcript).split(' ').filter(Boolean)
+  const marks: SpeechMarks = {}
+  const spokenWords: SpokenWord[] = []
+  let cursor = 0
+
+  const mark = (ayah: number, wordIndex: number, status: 'correct' | 'wrong') => {
+    const entry = marks[ayah] ?? { correct: [], wrong: [] }
+    if (!entry[status].includes(wordIndex)) entry[status].push(wordIndex)
+    marks[ayah] = entry
   }
-  let first = 0
-  while (first < buffer.length && peakAt(first) < threshold) first += 1
-  if (first === buffer.length) return { offset: 0, duration: buffer.duration }
-  let last = buffer.length - 1
-  while (last > first && peakAt(last) < threshold) last -= 1
-  first = Math.max(0, first - padding)
-  last = Math.min(buffer.length - 1, last + padding)
-  return { offset: first / buffer.sampleRate, duration: (last - first + 1) / buffer.sampleRate }
+
+  for (const word of spoken) {
+    let match = -1
+    for (let index = cursor; index < Math.min(targets.length, cursor + 4); index += 1) {
+      if (targets[index].text === word) { match = index; break }
+    }
+    if (match >= 0) {
+      for (let skipped = cursor; skipped < match; skipped += 1) mark(targets[skipped].ayah, targets[skipped].wordIndex, 'wrong')
+      mark(targets[match].ayah, targets[match].wordIndex, 'correct')
+      cursor = match + 1
+      spokenWords.push({ text: word, correct: true })
+    } else {
+      if (cursor < targets.length) {
+        mark(targets[cursor].ayah, targets[cursor].wordIndex, 'wrong')
+        cursor += 1
+      }
+      spokenWords.push({ text: word, correct: false })
+    }
+  }
+  return { marks, spokenWords }
 }
 
 export default function App() {
@@ -98,14 +114,13 @@ export default function App() {
   const [listening, setListening] = useState(false)
   const [transcript, setTranscript] = useState('')
   const [speechError, setSpeechError] = useState('')
-  const [correctWords, setCorrectWords] = useState<string[]>([])
+  const [speechMarks, setSpeechMarks] = useState<SpeechMarks>({})
+  const [spokenWords, setSpokenWords] = useState<SpokenWord[]>([])
   const [toast, setToast] = useState('')
   const [retryKey, setRetryKey] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
-  const audioContextRef = useRef<AudioContext | null>(null)
-  const audioSourcesRef = useRef<AudioBufferSourceNode[]>([])
-  const audioTimersRef = useRef<number[]>([])
+  const audioQueueRef = useRef<HTMLAudioElement[]>([])
   const playbackRun = useRef(0)
   const speechRef = useRef<any>(null)
   const revealTimers = useRef<Record<string, number>>({})
@@ -122,6 +137,8 @@ export default function App() {
   const savedCount = savedAyahs.length
   const completion = Math.min(100, Math.round((savedCount / 6236) * 100))
   const currentSurahSaved = savedAyahs.filter((ayah) => ayah.surah === surahNumber).length
+  const correctSpeechCount = Object.values(speechMarks).reduce((count, marks) => count + marks.correct.length, 0)
+  const wrongSpeechCount = Object.values(speechMarks).reduce((count, marks) => count + marks.wrong.length, 0)
 
   const showToast = useCallback((message: string) => {
     setToast(message)
@@ -283,9 +300,7 @@ export default function App() {
   useEffect(() => () => {
     playbackRun.current += 1
     audioRef.current?.pause()
-    audioSourcesRef.current.forEach((source) => { try { source.stop() } catch { /* Already ended. */ } })
-    audioTimersRef.current.forEach(window.clearTimeout)
-    if (audioContextRef.current && audioContextRef.current.state !== 'closed') void audioContextRef.current.close()
+    audioQueueRef.current.forEach((audio) => audio.pause())
     speechRef.current?.stop?.()
     Object.values(revealTimers.current).forEach(window.clearTimeout)
   }, [])
@@ -391,17 +406,12 @@ export default function App() {
     playbackRun.current += 1
     audioRef.current?.pause()
     audioRef.current = null
-    audioSourcesRef.current.forEach((source) => {
-      source.onended = null
-      try { source.stop() } catch { /* A source may already have ended. */ }
-      source.disconnect()
+    audioQueueRef.current.forEach((audio) => {
+      audio.pause()
+      audio.removeAttribute('src')
+      audio.load()
     })
-    audioSourcesRef.current = []
-    audioTimersRef.current.forEach(window.clearTimeout)
-    audioTimersRef.current = []
-    const context = audioContextRef.current
-    audioContextRef.current = null
-    if (context && context.state !== 'closed') void context.close()
+    audioQueueRef.current = []
     setPreparingAudio(false)
     setPlaying(false)
     setActiveAudioAyah(null)
@@ -425,7 +435,9 @@ export default function App() {
       setActiveAudioAyah(current.number)
       setRepeatProgress(repetition)
       const audio = new Audio(ayahAudioUrl(current.number, edition))
+      audio.preload = 'auto'
       audioRef.current = audio
+      audio.onplaying = () => { setPreparingAudio(false); setPlaying(true) }
       audio.onended = () => {
         if (run !== playbackRun.current) return
         if (repetition < repeats) play(index, repetition + 1)
@@ -452,92 +464,72 @@ export default function App() {
 
   const startContinuousPlayback = useCallback((items: Ayah[], repeats: number, edition: string) => {
     if (!items.length) return
-    const AudioContextConstructor = window.AudioContext
-    if (!AudioContextConstructor) {
-      showToast('التشغيل المتصل غير مدعوم في هذا المتصفح. حدّث المتصفح ثم حاول مجدداً.')
-      return
-    }
-
     stopPlayback()
     const run = ++playbackRun.current
-    const context = new AudioContextConstructor()
-    audioContextRef.current = context
     setPreparingAudio(true)
+    setPlaying(false)
     setRepeatProgress(1)
 
-    void (async () => {
-      try {
-        // Resume immediately during the button gesture so mobile browsers allow playback.
-        await context.resume()
-        const uniqueItems = [...new Map(items.map((ayah) => [ayah.number, ayah])).values()]
-        const buffers = new Map<number, AudioBuffer>()
-        let nextItem = 0
-        const workers = Array.from({ length: Math.min(4, uniqueItems.length) }, async () => {
-          while (run === playbackRun.current) {
-            const index = nextItem++
-            if (index >= uniqueItems.length) return
-            const ayah = uniqueItems[index]
-            const response = await fetch(ayahAudioUrl(ayah.number, edition), { cache: 'force-cache' })
-            if (!response.ok) throw new Error(`audio ${response.status}`)
-            const encoded = await response.arrayBuffer()
-            const decoded = await context.decodeAudioData(encoded)
-            buffers.set(ayah.number, decoded)
-          }
-        })
-        await Promise.all(workers)
-        if (run !== playbackRun.current) return
-
-        const sequence = Array.from({ length: repeats }, (_, repetition) =>
-          items.map((ayah) => ({ ayah, repetition: repetition + 1 })),
-        ).flat()
-        let startAt = context.currentTime + 0.12
-        setPreparingAudio(false)
-        setPlaying(true)
-        sequence.forEach(({ ayah, repetition }, index) => {
-          const buffer = buffers.get(ayah.number)
-          if (!buffer) throw new Error('missing decoded ayah')
-          const segment = trimAudioSilence(buffer)
-          const source = context.createBufferSource()
-          source.buffer = buffer
-          source.connect(context.destination)
-          audioSourcesRef.current.push(source)
-          source.start(startAt, segment.offset, segment.duration)
-          const delay = Math.max(0, (startAt - context.currentTime) * 1000)
-          const timer = window.setTimeout(() => {
-            if (run !== playbackRun.current) return
-            setActiveAudioAyah(ayah.number)
-            setRepeatProgress(repetition)
-          }, delay)
-          audioTimersRef.current.push(timer)
-          if (index === 0) setActiveAudioAyah(ayah.number)
-          if (index === sequence.length - 1) {
-            source.onended = () => {
-              if (run !== playbackRun.current) return
-              audioSourcesRef.current = []
-              audioTimersRef.current.forEach(window.clearTimeout)
-              audioTimersRef.current = []
-              audioContextRef.current = null
-              setPlaying(false)
-              setActiveAudioAyah(null)
-              if (context.state !== 'closed') void context.close()
-            }
-          }
-          startAt += segment.duration
-        })
-      } catch {
-        if (run !== playbackRun.current) return
-        audioSourcesRef.current.forEach((source) => { try { source.stop() } catch { /* Not started yet. */ } })
-        audioSourcesRef.current = []
-        audioTimersRef.current.forEach(window.clearTimeout)
-        audioTimersRef.current = []
-        audioContextRef.current = null
-        if (context.state !== 'closed') void context.close()
+    const sequence = Array.from({ length: repeats }, (_, repetition) =>
+      items.map((ayah) => ({ ayah, repetition: repetition + 1 })),
+    ).flat()
+    const createAudio = (index: number) => {
+      const entry = sequence[index]
+      if (!entry) return null
+      const audio = new Audio(ayahAudioUrl(entry.ayah.number, edition))
+      audio.preload = 'auto'
+      audio.load()
+      return audio
+    }
+    const fail = (audio: HTMLAudioElement, errorName = '') => {
+      if (run !== playbackRun.current) return
+      audio.onerror = null
+      audio.onended = null
+      audio.onplaying = null
+      setPreparingAudio(false)
+      setPlaying(false)
+      setActiveAudioAyah(null)
+      audioRef.current = null
+      const message = errorName === 'NotAllowedError'
+        ? 'المتصفح منع تشغيل الصوت. اضغط زر التلاوة مرة أخرى واسمح بالصوت.'
+        : 'تعذّر فتح ملف الصوت؛ قد تمنع سياسة Knox الوصول إلى cdn.islamic.network.'
+      showToast(message)
+    }
+    const playAt = (index: number, audio: HTMLAudioElement | null) => {
+      if (run !== playbackRun.current) { audio?.pause(); return }
+      const entry = sequence[index]
+      if (!entry || !audio) {
+        audioRef.current = null
         setPreparingAudio(false)
         setPlaying(false)
         setActiveAudioAyah(null)
-        showToast('تعذّر تجهيز التلاوة. تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.')
+        return
       }
-    })()
+      audioQueueRef.current = audioQueueRef.current.filter((queued) => queued !== audio)
+      audioRef.current = audio
+      setActiveAudioAyah(entry.ayah.number)
+      setRepeatProgress(entry.repetition)
+      audio.onplaying = () => { setPreparingAudio(false); setPlaying(true) }
+      audio.onerror = () => fail(audio)
+      audio.onended = () => {
+        if (run !== playbackRun.current) return
+        audio.onended = null
+        audio.onerror = null
+        audioRef.current = null
+        const nextIndex = index + 1
+        playAt(nextIndex, audioQueueRef.current.shift() ?? createAudio(nextIndex))
+      }
+      const nextIndex = index + 1
+      if (nextIndex < sequence.length && audioQueueRef.current.length === 0) {
+        const nextAudio = createAudio(nextIndex)
+        if (nextAudio) audioQueueRef.current.push(nextAudio)
+      }
+      void audio.play().catch((error: unknown) => {
+        fail(audio, error instanceof DOMException ? error.name : '')
+      })
+    }
+
+    playAt(0, createAudio(0))
   }, [showToast, stopPlayback])
 
   const playRange = () => {
@@ -637,7 +629,16 @@ export default function App() {
     }
     setSpeechError('')
     setTranscript('')
-    setCorrectWords([])
+    setSpeechMarks({})
+    setSpokenWords([])
+    const targetAyahs = ayahs.filter((ayah) =>
+      (ayah.surah?.number ?? surahNumber) === surahNumber &&
+      displayAyahNumber(ayah) >= rangeStart && displayAyahNumber(ayah) <= rangeEnd,
+    )
+    if (!targetAyahs.length) {
+      setSpeechError('نطاق الآيات المحدد غير موجود في الجزء المعروض. افتح السورة كاملة أو غيّر النطاق.')
+      return
+    }
     const recognition = new SpeechRecognition()
     speechRef.current = recognition
     recognition.lang = 'ar-SA'
@@ -646,17 +647,38 @@ export default function App() {
     recognition.onresult = (event: any) => {
       const value = Array.from(event.results as ArrayLike<{ 0: { transcript: string } }>).map((result) => result[0].transcript).join(' ')
       setTranscript(value)
-      const spoken = normalizeArabic(value).split(' ').filter(Boolean)
-      const verse = ayahs.find((ayah) => displayAyahNumber(ayah) === selectedAyah)?.text ?? ''
-      const verseWords = normalizeArabic(verse).split(' ').filter(Boolean)
-      setCorrectWords(verseWords.filter((word) => spoken.includes(word)))
+      const comparison = compareRecitation(targetAyahs, value)
+      setSpeechMarks(comparison.marks)
+      setSpokenWords(comparison.spokenWords)
     }
     recognition.onerror = (event: { error?: string }) => {
-      setSpeechError(event.error === 'not-allowed' ? 'اسمح للمتصفح بالوصول إلى الميكروفون ثم حاول مجدداً.' : 'توقف التعرف الصوتي. تحقق من الميكروفون وحاول مرة أخرى.')
+      const messages: Record<string, string> = {
+        'not-allowed': 'اسمح للمتصفح بالوصول إلى الميكروفون، أو تحقق من سياسة Knox على الجهاز.',
+        'service-not-allowed': 'سياسة الجهاز تمنع خدمة التعرف الصوتي. جرّب متصفحاً مسموحاً به من مسؤول Knox.',
+        network: 'خدمة التعرف الصوتي تحتاج اتصالاً بالإنترنت، ويبدو أن الشبكة أو Knox تحجبها.',
+        'audio-capture': 'لم يتم العثور على ميكروفون متاح لهذا المتصفح.',
+        'no-speech': 'لم يلتقط المتصفح صوتاً. قرّب الجهاز وتحدث بوضوح ثم حاول مجدداً.',
+      }
+      setSpeechError(messages[event.error ?? ''] ?? 'توقف التعرف الصوتي. تحقق من الميكروفون وحاول مرة أخرى.')
       setListening(false)
     }
     recognition.onend = () => setListening(false)
     try { recognition.start(); setListening(true) } catch { setSpeechError('تعذّر تشغيل الميكروفون. حاول مرة أخرى.') }
+  }
+
+  const changePracticeRange = (start: number, end: number) => {
+    const nextStart = Math.max(1, Math.min(start, maxAyah))
+    const nextEnd = Math.max(nextStart, Math.min(end, maxAyah))
+    if (listening) {
+      speechRef.current?.stop?.()
+      setListening(false)
+    }
+    setRangeStart(nextStart)
+    setRangeEnd(nextEnd)
+    setTranscript('')
+    setSpeechMarks({})
+    setSpokenWords([])
+    setSpeechError('')
   }
 
   const changePage = (value: number) => {
@@ -762,10 +784,10 @@ export default function App() {
 
           <MemorizationPanel
             mode={viewMode} onMode={setViewMode} start={rangeStart} end={rangeEnd} max={maxAyah}
-            onRange={(start, end) => { setRangeStart(Math.max(1, Math.min(start, maxAyah))); setRangeEnd(Math.max(start, Math.min(end, maxAyah))) }}
+            onRange={changePracticeRange}
             repeat={repeatCount} onRepeat={setRepeatCount} reciter={reciter} onReciter={setReciter}
             playing={playing} preparing={preparingAudio} onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
-            listening={listening} onListen={startListening} transcript={transcript} speechError={speechError}
+            listening={listening} onListen={startListening} transcript={transcript} spokenWords={spokenWords} speechError={speechError}
           />
 
           <div className="aside-footer"><span>﴿</span> اللهم اجعل القرآن ربيع قلوبنا <span>﴾</span></div>
@@ -833,13 +855,13 @@ export default function App() {
                     tabIndex={0}
                     aria-label={`الآية ${displayAyahNumber(ayah)} · اضغط لاختيار الاستماع`}
                   >
-                    <span className="quran-text"><AyahText text={ayah.text} ayahKey={String(ayah.number)} colorRules={enabledRules} masked={viewMode === 'selftest' ? maskMode : undefined} revealed={revealedWords} correctWords={correctWords} onReveal={revealWord} /></span>
+                    <span className="quran-text"><AyahText text={ayah.text} ayahKey={String(ayah.number)} colorRules={enabledRules} masked={viewMode === 'selftest' ? maskMode : undefined} revealed={revealedWords} correctWordIndexes={speechMarks[ayah.number]?.correct} wrongWordIndexes={speechMarks[ayah.number]?.wrong} onReveal={revealWord} /></span>
                     <span className="ayah-end" aria-label={`الآية ${displayAyahNumber(ayah)}`}><span>{arabicNumber(displayAyahNumber(ayah))}</span></span>
                   </span>{' '}
                 </Fragment>
               })}
               </div>}
-              {!loading && viewMode === 'selftest' && correctWords.length > 0 && <div className="recognition-feedback"><Check size={13} /> {arabicNumber(correctWords.length)} كلمات مطابقة في الآية المحددة</div>}
+              {!loading && viewMode === 'selftest' && (correctSpeechCount > 0 || wrongSpeechCount > 0) && <div className={`recognition-feedback ${wrongSpeechCount ? 'recognition-has-errors' : ''}`}><Check size={13} /> {arabicNumber(correctSpeechCount)} صحيحة · {arabicNumber(wrongSpeechCount)} تحتاج مراجعة</div>}
             </div>
             {!loading && ayahs.length > 0 && <div className="ayah-controls">
               <div className="selected-ayah-label"><span>موضع القراءة</span><strong>سورة {currentSurah?.name} · الآية {arabicNumber(selectedAyah)}</strong></div>

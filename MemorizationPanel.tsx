@@ -22,6 +22,7 @@ type Props = {
   listening: boolean
   onListen: () => void
   transcript: string
+  spokenWords: { text: string; correct: boolean }[]
   speechError: string
 }
 
@@ -71,14 +72,19 @@ export default function MemorizationPanel(props: Props) {
       </div>}
 
       {props.mode === 'selftest' && <div className="practice-content">
-        <p className="practice-hint">اخفِ النص وتدرّب على استحضار الآيات. اضغط الكلمة المخفية لإظهارها لحظياً.</p>
+        <p className="practice-hint">حدّد مدى الآيات، ثم سمّعها. الكلمات المطابقة تظهر بالأخضر والخطأ بالأحمر.</p>
+        <div className="range-fields">
+          <label>من آية<input type="number" min={1} max={props.max} value={props.start} onChange={(event) => props.onRange(Math.max(1, Number(event.target.value)), props.end)} /></label>
+          <span className="range-separator">إلى</span>
+          <label>إلى آية<input type="number" min={1} max={props.max} value={props.end} onChange={(event) => props.onRange(props.start, Math.min(props.max, Number(event.target.value)))} /></label>
+        </div>
         <div className="mask-options" role="group" aria-label="طريقة إخفاء الكلمات">
           <button className={props.mask === 'all' ? 'active' : ''} onClick={() => props.onMask('all')}><EyeOff size={14} /> إخفاء كامل</button>
           <button className={props.mask === 'first' ? 'active' : ''} onClick={() => props.onMask('first')}><Eye size={14} /> أول كلمة</button>
           <button className={props.mask === 'random' ? 'active' : ''} onClick={() => props.onMask('random')}><Sparkles size={14} /> عشوائي</button>
         </div>
         <button className={`button-primary full-width listen-button ${props.listening ? 'listening' : ''}`} onClick={props.onListen}>{props.listening ? <><MicOff size={16} /> إيقاف التسميع</> : <><Mic size={16} /> ابدأ التسميع الصوتي</>}</button>
-        {props.transcript && <div className="transcript-box"><span>ما التقطه المتصفح</span><p>{props.transcript}</p></div>}
+        {props.transcript && <div className="transcript-box"><span>ما التقطه المتصفح</span><p className="recognized-words">{props.spokenWords.length ? props.spokenWords.map((word, index) => <span key={`${index}-${word.text}`} className={word.correct ? 'recognized-correct' : 'recognized-wrong'}>{word.text} </span>) : props.transcript}</p></div>}
         {props.speechError && <div className="speech-note">{props.speechError}</div>}
         <div className="speech-note">يعتمد التعرف الصوتي على دعم المتصفح للغة العربية.</div>
       </div>}
