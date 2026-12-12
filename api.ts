@@ -34,7 +34,7 @@ async function allLocalAyahs(signal?: AbortSignal): Promise<Ayah[]> {
       name: surah.name,
       englishName: surah.englishName,
       revelationType: surah.revelationType,
-      numberOfAyahs: surah.numberOfAyahs,
+      numberOfAyahs: surah.ayahs.length,
     }
     return surah.ayahs.map((ayah) => ({ ...ayah, surah: metadata }))
   })
@@ -60,7 +60,7 @@ async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
 
 export async function fetchSurahs(signal?: AbortSignal): Promise<SurahMeta[]> {
   const quran = await loadLocalQuran(signal)
-  return quran.surahs.map(({ ayahs: _ayahs, ...surah }) => surah)
+  return quran.surahs.map(({ ayahs, ...surah }) => ({ ...surah, numberOfAyahs: ayahs.length }))
 }
 
 export async function fetchSurahAyahs(surahNumber: number, signal?: AbortSignal) {
@@ -72,7 +72,7 @@ export async function fetchSurahAyahs(surahNumber: number, signal?: AbortSignal)
     name: surah.name,
     englishName: surah.englishName,
     revelationType: surah.revelationType,
-    numberOfAyahs: surah.numberOfAyahs,
+    numberOfAyahs: surah.ayahs.length,
   }
   return { number: surah.number, name: surah.name, ayahs: surah.ayahs.map((ayah) => ({ ...ayah, surah: metadata })) }
 }
