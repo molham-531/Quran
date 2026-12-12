@@ -115,9 +115,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .brand-lockup { display: flex; align-items: center; gap: 10px; min-width: 145px; }
 .brand-mark { width: 42px; height: 42px; display: grid; place-items: center; position: relative; border: 1px solid rgba(187, 154, 86, 0.48); border-radius: 14px 14px 14px 5px; color: var(--green-deep); background: var(--green-pale); transform: rotate(-3deg); }
 .brand-mark::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(187, 154, 86, 0.45); border-radius: inherit; }
-.brand-mark > span { position: relative; top: -2px; font-family: 'AmiriQuranMarks', 'UthmaniHafs', serif; font-size: 25px; font-weight: 700; line-height: 1; transform: rotate(3deg); }
+.brand-mark > span { position: relative; top: -6px; font-family: 'AmiriQuranMarks', 'UthmaniHafs', serif; font-size: 25px; font-weight: 700; line-height: 1; transform: rotate(3deg); }
 .brand-mark.tiny { width: 31px; height: 31px; border-radius: 10px 10px 10px 4px; }
-.brand-mark.tiny > span { font-size: 19px; }
+.brand-mark.tiny > span { top: -4px; font-size: 19px; }
 .brand-name { display: flex; flex-direction: column; line-height: 1.2; }
 .brand-name strong { font-size: 19px; letter-spacing: -0.5px; }
 .brand-name small { margin-top: 4px; color: var(--muted); font-size: 10px; }
@@ -604,7 +604,7 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
 .auth-brand strong { font-size: 18px; }
 .auth-brand small { color: var(--muted); font-size: 10px; }
 .auth-mark { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--gold) 55%, var(--line)); border-radius: 16px 16px 16px 6px; background: var(--green-pale); color: var(--green-deep); }
-.auth-mark span { position: relative; top: -3px; font-family: 'AmiriQuranMarks', 'UthmaniHafs', serif; font-size: 27px; line-height: 1; }
+.auth-mark span { position: relative; top: -6px; font-family: 'AmiriQuranMarks', 'UthmaniHafs', serif; font-size: 27px; line-height: 1; }
 .auth-card > .eyebrow { color: var(--green-deep); }
 .auth-card h1 { margin: 8px 0; font-size: 25px; letter-spacing: -.4px; }
 .auth-lead, .setup-card > p { margin: 0 0 20px; color: var(--muted); font-size: 12px; line-height: 1.9; }
