@@ -51,6 +51,36 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return
   const url = new URL(request.url)
 
+  const isAudioFile = ['cdn.mp3quran.net', 'cdn.islamic.network'].includes(url.hostname) && /\\/audio(?:-surah)?\\//.test(url.pathname)
+  if (isAudioFile) {
+    event.respondWith((async () => {
+      const cache = await caches.open('ward-audio-v1')
+      const key = new Request(url.href, { method: 'GET' })
+      const saved = await cache.match(key)
+      if (saved) {
+        const range = request.headers.get('Range')
+        if (range && saved.type !== 'opaque') {
+          const match = range.match(/^bytes=(\\d+)-(\\d*)$/)
+          if (match) {
+            const blob = await saved.blob()
+            const start = Number(match[1])
+            const end = Math.min(match[2] ? Number(match[2]) : blob.size - 1, blob.size - 1)
+            if (start <= end && start < blob.size) {
+              const headers = new Headers(saved.headers)
+              headers.set('Accept-Ranges', 'bytes')
+              headers.set('Content-Range', 'bytes ' + start + '-' + end + '/' + blob.size)
+              headers.set('Content-Length', String(end - start + 1))
+              return new Response(blob.slice(start, end + 1), { status: 206, headers })
+            }
+          }
+        }
+        return saved
+      }
+      return fetch(request)
+    })())
+    return
+  }
+
   if (url.origin === self.location.origin && request.mode === 'navigate') {
     event.respondWith(fetch(request).then(async (response) => {
       if (response.ok) await (await caches.open(SHELL_CACHE)).put('/', response.clone())

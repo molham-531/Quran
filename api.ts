@@ -111,14 +111,27 @@ const mp3QuranReciterSearch: Record<string, string> = {
   'ar.alafasy': 'alafasy',
 }
 const mp3QuranRecitationCache: Record<string, string> = { 'ar.husary': 'mahmoud-husary/r1' }
+type AyahTiming = [number, number, number]
+type RangeTrack = { audioUrl: string; ayahs: AyahTiming[] }
+type AyahRangeSegment = { audioUrl: string; startMs: number; endMs: number; ayahs: AyahTiming[] }
+const rangeTrackCache = new Map<string, Promise<RangeTrack>>()
 
-export async function ayahRangeAudioUrl(surahNumber: number, fromAyah: number, toAyah: number, edition: string) {
-  // Use a single continuous recording clip so mobile playback does not stop at
-  // every verse boundary. Resolve the same reciters offered in the player.
+async function getRangeTrack(surahNumber: number, edition: string): Promise<RangeTrack> {
+  const cacheKey = `ward:range-track:${edition}:${surahNumber}`
+  try {
+    const cached = localStorage.getItem(cacheKey)
+    if (cached) {
+      const parsed = JSON.parse(cached) as RangeTrack
+      if (parsed.audioUrl && Array.isArray(parsed.ayahs) && parsed.ayahs.length) return parsed
+    }
+  } catch { /* Storage may be disabled on managed devices. */ }
+
+  // MP3Quran's existing full-surah recording is seekable; use its timing data
+  // instead of waiting for a generated clip to be prepared on the server.
   let recitationCode = mp3QuranRecitationCache[edition]
   if (!recitationCode) {
     const query = mp3QuranReciterSearch[edition]
-    if (!query) return null
+    if (!query) throw new Error('هذا القارئ غير متاح للتشغيل المحلي')
     const recitersResponse = await fetch(`https://api.mp3quran.net/v4/reciters?q=${encodeURIComponent(query)}`)
     if (!recitersResponse.ok) throw new Error('تعذّر البحث عن القارئ')
     const recitersData = await recitersResponse.json() as { data?: { code: string }[] }
@@ -139,7 +152,42 @@ export async function ayahRangeAudioUrl(surahNumber: number, fromAyah: number, t
     mp3QuranRecitationCache[edition] = recitationCode
   }
   const encodedCode = recitationCode.split('/').map(encodeURIComponent).join('/')
-  return `https://api.mp3quran.net/v4/recitations/${encodedCode}/surahs/${surahNumber}/clip?ayah=${fromAyah}-${toAyah}`
+  const apiBase = `https://api.mp3quran.net/v4/recitations/${encodedCode}/surahs/${surahNumber}`
+  const audioRequest = edition === 'ar.husary'
+    ? Promise.resolve({ url: surahAudioUrl(surahNumber, edition) })
+    : fetch(apiBase).then(async (response) => {
+      if (!response.ok) throw new Error('تعذّر تحميل ملف السورة')
+      const result = await response.json() as { data?: { files?: { original?: { url?: string } } } }
+      const url = result.data?.files?.original?.url
+      if (!url) throw new Error('رابط تلاوة السورة غير متوفر')
+      return { url }
+    })
+  const timingRequest = fetch(`${apiBase}/ayah-timings`).then(async (response) => {
+    if (!response.ok) throw new Error('توقيت الآيات غير متوفر لهذا القارئ')
+    const result = await response.json() as { data?: { ayahs?: AyahTiming[] } }
+    return result.data?.ayahs ?? []
+  })
+  const [audio, ayahs] = await Promise.all([audioRequest, timingRequest])
+  if (!ayahs.length) throw new Error('لم تُستلم توقيتات الآيات')
+  const track = { audioUrl: audio.url, ayahs }
+  try { localStorage.setItem(cacheKey, JSON.stringify(track)) } catch { /* In-memory playback still works. */ }
+  return track
+}
+
+export async function fetchAyahRangeSegment(surahNumber: number, fromAyah: number, toAyah: number, edition: string): Promise<AyahRangeSegment> {
+  const key = `${edition}:${surahNumber}`
+  let trackRequest = rangeTrackCache.get(key)
+  if (!trackRequest) {
+    trackRequest = getRangeTrack(surahNumber, edition)
+    rangeTrackCache.set(key, trackRequest)
+    void trackRequest.catch(() => rangeTrackCache.delete(key))
+  }
+  const track = await trackRequest
+  const first = track.ayahs.find(([ayah]) => ayah === fromAyah)
+  const last = track.ayahs.find(([ayah]) => ayah === toAyah)
+  if (!first || !last || last[2] <= first[1]) throw new Error('توقيت هذا المدى غير متوفر')
+  const selected = track.ayahs.filter(([ayah]) => ayah >= fromAyah && ayah <= toAyah)
+  return { audioUrl: track.audioUrl, startMs: first[1], endMs: last[2], ayahs: selected }
 }
 
 export function surahAudioUrl(surahNumber: number, edition: string) {

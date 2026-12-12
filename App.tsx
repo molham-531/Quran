@@ -4,14 +4,15 @@ import {
   CircleHelp, Clock3, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, Maximize2,
   Moon, Palette, Search, Sun, X,
 } from 'lucide-react'
-import { ayahAudioUrl, ayahRangeAudioUrl, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, searchQuran, surahAudioUrl } from './api'
+import { fetchAyahRangeSegment, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, searchQuran, surahAudioUrl } from './api'
 import type { Ayah, BrowseMode, SurahMeta, TajweedRule, ViewMode } from './types'
 import { fallbackSurahs, sampleAyahs, tajweedRules } from './data'
-import { normalizeArabic } from './tajweed'
+import { normalizeArabic, tajweedWords } from './tajweed'
 import AyahText from './AyahText'
 import TajweedBar from './TajweedBar'
 import MemorizationPanel, { reciters } from './MemorizationPanel'
 import PwaInstallButton from './PwaInstallButton'
+import { hasOfflineAudio, saveAudioOffline } from './offlineAudio'
 
 type SearchMatch = Ayah & { surah: SurahMeta }
 type SavedAyah = { surah: number; ayah: number }
@@ -19,14 +20,41 @@ type SavedState = { ayahs: SavedAyah[]; lastRead?: { browseMode: BrowseMode; bro
 type CachedContent = { browseMode: BrowseMode; browseId: number; ayahs: Ayah[] }
 type SpeechMarks = Record<number, { correct: number[]; wrong: number[] }>
 type SpokenWord = { text: string; correct: boolean }
+type RecitationTarget = { ayah: number; wordIndex: number; variants: string[] }
+
+const disconnectedLetters: Record<string, string[]> = {
+  'الم': ['ا', 'ل', 'م'], 'المص': ['ا', 'ل', 'م', 'ص'], 'الر': ['ا', 'ل', 'ر'],
+  'المر': ['ا', 'ل', 'م', 'ر'], 'كهيعص': ['ك', 'ه', 'ي', 'ع', 'ص'], 'طه': ['ط', 'ه'],
+  'طسم': ['ط', 'س', 'م'], 'طس': ['ط', 'س'], 'يس': ['ي', 'س'], 'ص': ['ص'],
+  'حم': ['ح', 'م'], 'عسق': ['ع', 'س', 'ق'], 'ق': ['ق'], 'ن': ['ن'],
+}
+const disconnectedLetterNames: Record<string, string[]> = {
+  'ا': ['ا', 'الف'], 'ل': ['ل', 'لام'], 'م': ['م', 'ميم'], 'ص': ['ص', 'صاد'],
+  'ر': ['ر', 'را', 'راء'], 'ك': ['ك', 'كاف'], 'ه': ['ه', 'ها', 'هاء'], 'ي': ['ي', 'يا', 'ياء'],
+  'ع': ['ع', 'عين'], 'ط': ['ط', 'طا', 'طاء'], 'س': ['س', 'سين'], 'ح': ['ح', 'حا', 'حاء'],
+  'ق': ['ق', 'قاف'], 'ن': ['ن', 'نون'],
+}
 
 function normalizeRecitationWord(value: string) {
-  return normalizeArabic(value)
+  return normalizeArabic(value.replace(/[\u0670\u0672]/gu, 'ا').replace(/\u06E5/gu, 'و').replace(/\u06E6/gu, 'ي'))
     .replace(/الصلوة/gu, 'الصلاة').replace(/صلوة/gu, 'صلاة')
     .replace(/الزكوة/gu, 'الزكاة').replace(/زكوة/gu, 'زكاة')
     .replace(/الحيوة/gu, 'الحياة').replace(/حيوة/gu, 'حياة')
     .replace(/النجوة/gu, 'النجاة').replace(/نجوة/gu, 'نجاة')
     .replace(/الربوا/gu, 'الربا')
+}
+
+function normalizeRecitationVariants(value: string) {
+  // The source uses both U+0670 (dagger alif) and U+0672 in Uthmani spellings.
+  // Include the regular-alif pronunciation and the ordinary unmarked spelling
+  // used by speech recognizers (for example, ذَٰلِكَ -> ذالك / ذلك).
+  const normalizedDaggerAlif = value.replace(/\u0672/gu, '\u0670')
+  const variants = [
+    normalizeArabic(normalizedDaggerAlif),
+    normalizeRecitationWord(normalizedDaggerAlif),
+    normalizeRecitationWord(normalizedDaggerAlif.replace(/\u0670/gu, '')),
+  ]
+  return [...new Set(variants.filter(Boolean))]
 }
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -44,9 +72,28 @@ function toSurahMeta(apiSurah: SurahMeta[]): SurahMeta[] {
   return apiSurah.map((surah) => ({ ...surah, name: surah.name.replace(/^سُورَةُ\s*/u, '') }))
 }
 
+function makeRecitationTargets(targetAyahs: Ayah[]): RecitationTarget[] {
+  return targetAyahs.flatMap((ayah) => {
+    const words = tajweedWords(ayah.text).map((word) => word.map((chunk) => chunk.text).join('')).filter((word) => normalizeArabic(word))
+    return words.flatMap((word, wordIndex) => {
+      const normalized = normalizeArabic(word)
+      const isolatedLetters = ayah.numberInSurah <= 2 ? disconnectedLetters[normalized] : undefined
+      if (isolatedLetters) return isolatedLetters.map((letter) => ({
+        ayah: ayah.number,
+        wordIndex,
+        variants: disconnectedLetterNames[letter].map(normalizeRecitationWord),
+      }))
+      const variants = new Set(normalizeRecitationVariants(word))
+      if (normalized === 'ذلك' || normalized === 'ذالك') variants.add('ذلك')
+      if (normalized.includes('الرحمن') || normalized.includes('الرحمان')) variants.add('الرحمن')
+      if (normalized.includes('الله') || normalized.includes('اللاه')) variants.add('الله')
+      return [{ ayah: ayah.number, wordIndex, variants: [...variants].filter(Boolean) }]
+    })
+  })
+}
+
 function compareRecitation(targetAyahs: Ayah[], transcript: string) {
-  const targets = targetAyahs.flatMap((ayah) => normalizeRecitationWord(ayah.text).split(' ').filter(Boolean)
-    .map((text, wordIndex) => ({ ayah: ayah.number, wordIndex, text })))
+  const targets = makeRecitationTargets(targetAyahs)
   const spoken = normalizeRecitationWord(transcript).split(' ').filter(Boolean)
   const marks: SpeechMarks = {}
   const spokenWords: SpokenWord[] = []
@@ -61,7 +108,7 @@ function compareRecitation(targetAyahs: Ayah[], transcript: string) {
   for (const word of spoken) {
     let match = -1
     for (let index = cursor; index < Math.min(targets.length, cursor + 4); index += 1) {
-      if (targets[index].text === word) { match = index; break }
+      if (targets[index].variants.includes(word)) { match = index; break }
     }
     if (match >= 0) {
       for (let skipped = cursor; skipped < match; skipped += 1) mark(targets[skipped].ayah, targets[skipped].wordIndex, 'wrong')
@@ -114,6 +161,9 @@ export default function App() {
   const [reciter, setReciter] = useState('ar.husary')
   const [playing, setPlaying] = useState(false)
   const [preparingAudio, setPreparingAudio] = useState(false)
+  const [offlineAudioSaved, setOfflineAudioSaved] = useState(false)
+  const [savingAudio, setSavingAudio] = useState(false)
+  const [offlinePackProgress, setOfflinePackProgress] = useState<{ done: number; total: number } | null>(null)
   const [listenPromptAyah, setListenPromptAyah] = useState<Ayah | null>(null)
   const [reciterPickerAyah, setReciterPickerAyah] = useState<Ayah | null>(null)
   const [activeAudioAyah, setActiveAudioAyah] = useState<number | null>(null)
@@ -129,9 +179,8 @@ export default function App() {
   const [retryKey, setRetryKey] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
-  const audioQueueRef = useRef<HTMLAudioElement[]>([])
-  const clipObjectUrlRef = useRef<string | null>(null)
   const playbackRun = useRef(0)
+  const offlinePackRun = useRef(0)
   const speechRef = useRef<any>(null)
   const revealTimers = useRef<Record<string, number>>({})
   const searchTimer = useRef<number | undefined>(undefined)
@@ -210,6 +259,13 @@ export default function App() {
     // lastRead is the initial bookmark; subsequent navigation is driven by browseMode/browseId.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [browseMode, browseId, retryKey])
+
+  useEffect(() => {
+    let current = true
+    setOfflineAudioSaved(false)
+    void hasOfflineAudio(surahNumber, reciter).then((saved) => { if (current) setOfflineAudioSaved(saved) })
+    return () => { current = false }
+  }, [surahNumber, reciter])
 
   useEffect(() => {
     localStorage.setItem('ward:theme', theme)
@@ -310,7 +366,6 @@ export default function App() {
   useEffect(() => () => {
     playbackRun.current += 1
     audioRef.current?.pause()
-    audioQueueRef.current.forEach((audio) => audio.pause())
     speechRef.current?.stop?.()
     Object.values(revealTimers.current).forEach(window.clearTimeout)
   }, [])
@@ -415,244 +470,92 @@ export default function App() {
   const stopPlayback = useCallback(() => {
     playbackRun.current += 1
     audioRef.current?.pause()
-    if (clipObjectUrlRef.current) URL.revokeObjectURL(clipObjectUrlRef.current)
-    clipObjectUrlRef.current = null
     audioRef.current = null
-    audioQueueRef.current.forEach((audio) => {
-      audio.pause()
-      audio.removeAttribute('src')
-      audio.load()
-    })
-    audioQueueRef.current = []
     setPreparingAudio(false)
     setPlaying(false)
     setActiveAudioAyah(null)
   }, [])
 
-  const startPlayback = useCallback((items: Ayah[], repeats: number, edition: string) => {
-    if (!items.length) return
+  const startTimedRangePlayback = useCallback((surah: number, fromAyah: number, toAyah: number, edition: string, items: Ayah[], repeats: number) => {
     stopPlayback()
     const run = ++playbackRun.current
-    setPreparingAudio(false)
-    setPlaying(true)
-    const play = (index: number, repetition: number) => {
-      if (run !== playbackRun.current) return
-      if (index >= items.length) {
-        audioRef.current = null
-        setPlaying(false)
-        setActiveAudioAyah(null)
-        return
-      }
-      const current = items[index]
-      setActiveAudioAyah(current.number)
-      setRepeatProgress(repetition)
-      const audio = new Audio(ayahAudioUrl(current.number, edition))
-      audio.preload = 'auto'
-      audioRef.current = audio
-      audio.onplaying = () => { setPreparingAudio(false); setPlaying(true) }
-      audio.onended = () => {
-        if (run !== playbackRun.current) return
-        if (repetition < repeats) play(index, repetition + 1)
-        else play(index + 1, 1)
-      }
-      audio.onerror = () => {
-        if (run !== playbackRun.current) return
-        setPlaying(false)
-        setActiveAudioAyah(null)
-        audioRef.current = null
-        showToast('تعذّر تشغيل التلاوة الصوتية. تحقق من اتصالك بالإنترنت.')
-      }
-      void audio.play().catch(() => {
-        if (run === playbackRun.current) {
-          setPlaying(false)
-          audioRef.current = null
-          setActiveAudioAyah(null)
-          showToast('تعذّر بدء التلاوة؛ قد يمنع المتصفح تشغيل الصوت.')
-        }
-      })
-    }
-    play(0, 1)
-  }, [showToast, stopPlayback])
-
-  const startContinuousPlayback = useCallback((items: Ayah[], repeats: number, edition: string) => {
-    if (!items.length) return
-    stopPlayback()
-    const run = ++playbackRun.current
-    setPreparingAudio(true)
-    setPlaying(false)
-    setRepeatProgress(1)
-
-    const sequence = Array.from({ length: repeats }, (_, repetition) =>
-      items.map((ayah) => ({ ayah, repetition: repetition + 1 })),
-    ).flat()
-    const createAudio = (index: number) => {
-      const entry = sequence[index]
-      if (!entry) return null
-      const audio = new Audio(ayahAudioUrl(entry.ayah.number, edition))
-      audio.preload = 'auto'
-      audio.load()
-      return audio
-    }
-    const fail = (audio: HTMLAudioElement, errorName = '') => {
-      if (run !== playbackRun.current) return
-      audio.onerror = null
-      audio.onended = null
-      audio.onplaying = null
-      setPreparingAudio(false)
-      setPlaying(false)
-      setActiveAudioAyah(null)
-      audioRef.current = null
-      const message = errorName === 'NotAllowedError'
-        ? 'المتصفح منع تشغيل الصوت. اضغط زر التلاوة مرة أخرى واسمح بالصوت.'
-        : 'تعذّر فتح ملف الصوت؛ قد تمنع سياسة Knox الوصول إلى cdn.islamic.network.'
-      showToast(message)
-    }
-    const playAt = (index: number, audio: HTMLAudioElement | null) => {
-      if (run !== playbackRun.current) { audio?.pause(); return }
-      const entry = sequence[index]
-      if (!entry || !audio) {
-        audioRef.current = null
-        setPreparingAudio(false)
-        setPlaying(false)
-        setActiveAudioAyah(null)
-        return
-      }
-      audioQueueRef.current = audioQueueRef.current.filter((queued) => queued !== audio)
-      audioRef.current = audio
-      setActiveAudioAyah(entry.ayah.number)
-      setRepeatProgress(entry.repetition)
-      audio.onplaying = () => { setPreparingAudio(false); setPlaying(true) }
-      audio.onerror = () => fail(audio)
-      audio.onended = () => {
-        if (run !== playbackRun.current) return
-        audio.onended = null
-        audio.onerror = null
-        audioRef.current = null
-        const nextIndex = index + 1
-        playAt(nextIndex, audioQueueRef.current.shift() ?? createAudio(nextIndex))
-      }
-      const nextIndex = index + 1
-      if (nextIndex < sequence.length && audioQueueRef.current.length === 0) {
-        const nextAudio = createAudio(nextIndex)
-        if (nextAudio) audioQueueRef.current.push(nextAudio)
-      }
-      void audio.play().catch((error: unknown) => {
-        fail(audio, error instanceof DOMException ? error.name : '')
-      })
-    }
-
-    playAt(0, createAudio(0))
-  }, [showToast, stopPlayback])
-
-  const startRangeClipPlayback = useCallback((surah: number, fromAyah: number, toAyah: number, edition: string, items: Ayah[], repeats: number) => {
-    stopPlayback()
-    const run = ++playbackRun.current
-    const audio = new Audio()
+    const audio = new Audio(edition === 'ar.husary' ? surahAudioUrl(surah, edition) : undefined)
     audio.preload = 'auto'
     audioRef.current = audio
     setPreparingAudio(true)
     setPlaying(false)
     setRepeatProgress(1)
+    let segment: Awaited<ReturnType<typeof fetchAyahRangeSegment>> | null = null
+    let metadataReady = false
+    let started = false
     let repetition = 1
-    let fallbackStarted = false
-    const clearObjectUrl = () => {
-      if (clipObjectUrlRef.current) URL.revokeObjectURL(clipObjectUrlRef.current)
-      clipObjectUrlRef.current = null
-    }
     const fail = (message: string) => {
       if (run !== playbackRun.current) return
-      clearObjectUrl()
+      audio.pause()
       audio.onerror = null
       audio.onended = null
+      audio.ontimeupdate = null
       setPreparingAudio(false)
       setPlaying(false)
       setActiveAudioAyah(null)
       audioRef.current = null
       showToast(message)
     }
-    const fallbackToAyahQueue = () => {
-      if (run !== playbackRun.current || fallbackStarted) return
-      fallbackStarted = true
-      clearObjectUrl()
+    const finish = () => {
       audio.pause()
-      audio.onerror = null
+      audio.ontimeupdate = null
       audio.onended = null
       audioRef.current = null
-      showToast('تعذّر إعداد المقطع المتصل؛ أحاول تشغيل الآيات بالتتابع.')
-      startContinuousPlayback(items, repeats, edition)
+      setPreparingAudio(false)
+      setPlaying(false)
+      setActiveAudioAyah(null)
     }
-
+    const startAtRange = () => {
+      if (run !== playbackRun.current || !segment || !metadataReady || started) return
+      started = true
+      audio.currentTime = segment.startMs / 1000
+      setActiveAudioAyah(items[0]?.number ?? null)
+      void audio.play().catch((error: unknown) => {
+        const name = error instanceof DOMException ? error.name : ''
+        fail(name === 'NotAllowedError' ? 'المتصفح منع تشغيل الصوت؛ اضغط التلاوة مرة ثانية.' : 'تعذّر بدء ملف السورة.')
+      })
+    }
+    audio.onloadedmetadata = () => { metadataReady = true; startAtRange() }
     audio.onplaying = () => { setPreparingAudio(false); setPlaying(true) }
     audio.onended = () => {
       if (run !== playbackRun.current) return
-      if (repetition < repeats) {
-        repetition += 1
-        setRepeatProgress(repetition)
-        audio.currentTime = 0
-        void audio.play().catch(() => fail('انتهى المقطع وتعذّر تكراره. اضغط تشغيل مرة أخرى.'))
-      } else {
-        clearObjectUrl()
-        audioRef.current = null
-        setPreparingAudio(false)
-        setPlaying(false)
-        setActiveAudioAyah(null)
+      finish()
+    }
+    audio.ontimeupdate = () => {
+      if (run !== playbackRun.current || !segment) return
+      const currentMs = audio.currentTime * 1000
+      const active = segment.ayahs.find(([number, start, end]) => number >= fromAyah && number <= toAyah && currentMs >= start && currentMs < end)
+      if (active) {
+        const activeAyah = items.find((ayah) => ayah.numberInSurah === active[0])
+        if (activeAyah) setActiveAudioAyah(activeAyah.number)
+      }
+      if (currentMs >= segment.endMs) {
+        if (repetition < repeats) {
+          repetition += 1
+          setRepeatProgress(repetition)
+          audio.currentTime = segment.startMs / 1000
+          void audio.play().catch(() => fail('تعذّر تكرار المدى الصوتي.'))
+        } else finish()
       }
     }
-    audio.onerror = fallbackToAyahQueue
+    audio.onerror = () => fail('الصوت غير متاح. احفظ السورة على الجهاز أولاً إذا كان Knox يحجب مصدرها.')
 
-    const prepareAndPlay = async () => {
-      let url: string | null
-      try { url = await ayahRangeAudioUrl(surah, fromAyah, toAyah, edition) }
-      catch { fallbackToAyahQueue(); return }
+    if (edition === 'ar.husary') audio.load()
+    void fetchAyahRangeSegment(surah, fromAyah, toAyah, edition).then((data) => {
       if (run !== playbackRun.current) return
-      if (!url) { fallbackToAyahQueue(); return }
-      let source = url
-      let ready = false
-      for (let attempt = 0; attempt < 8 && run === playbackRun.current; attempt += 1) {
-        let response: Response
-        try {
-          response = await fetch(url, { redirect: 'manual', cache: 'no-store' })
-        } catch {
-          // If CORS or a managed-device filter blocks fetch, the media element may
-          // still be permitted to follow the clip endpoint's redirect.
-          ready = true
-          break
-        }
-        if (response.status === 202 || response.status === 503) {
-          const retryAfter = Number(response.headers.get('Retry-After'))
-          await new Promise((resolve) => window.setTimeout(resolve, Math.min(6000, Math.max(1000, retryAfter * 1000 || 1200))))
-          continue
-        }
-        if (response.type === 'opaqueredirect' || response.status === 0 || response.status === 302 || response.status === 307) {
-          ready = true
-          break
-        }
-        if (response.ok) {
-          const contentType = response.headers.get('Content-Type') ?? ''
-          if (contentType.startsWith('audio/')) {
-            clipObjectUrlRef.current = URL.createObjectURL(await response.blob())
-            source = clipObjectUrlRef.current
-          }
-          ready = true
-          break
-        }
-        fallbackToAyahQueue()
-        return
-      }
+      segment = data
+      if (edition !== 'ar.husary') { audio.src = data.audioUrl; audio.load() }
+      if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) { metadataReady = true; startAtRange() }
+    }).catch(() => {
       if (run !== playbackRun.current) return
-      if (!ready) {
-        fallbackToAyahQueue()
-        return
-      }
-      audio.src = source
-      audio.load()
-      void audio.play().catch((error: unknown) => {
-        const name = error instanceof DOMException ? error.name : ''
-        fail(name === 'NotAllowedError' ? 'المتصفح منع تشغيل الصوت بعد تجهيز المقطع. اضغط تشغيل مرة أخرى.' : 'تعذّر بدء مقطع الآيات؛ تحقق من اتصال الجهاز بخادم الصوت.')
-      })
-    }
-    void prepareAndPlay().catch(() => fallbackToAyahQueue())
-  }, [showToast, startContinuousPlayback, stopPlayback])
+      fail('تعذّر تحميل توقيت القراءة. اتصل مرة واحدة واحفظ صوت السورة للاستماع دون إنترنت.')
+    })
+  }, [showToast, stopPlayback])
 
   const playRange = () => {
     const selected = ayahs.filter((ayah) => {
@@ -663,35 +566,102 @@ export default function App() {
       showToast('حدد مدى آيات موجوداً في المقطع الحالي أولاً')
       return
     }
-    startRangeClipPlayback(surahNumber, rangeStart, rangeEnd, reciter, selected, repeatCount)
+    startTimedRangePlayback(surahNumber, rangeStart, rangeEnd, reciter, selected, repeatCount)
   }
 
-  const playSingleAyah = (ayah: Ayah, edition = reciter) => startPlayback([ayah], 1, edition)
+  const playSingleAyah = (ayah: Ayah, edition = reciter) => {
+    const targetSurah = ayah.surah?.number ?? surahNumber
+    startTimedRangePlayback(targetSurah, ayah.numberInSurah, ayah.numberInSurah, edition, [ayah], 1)
+  }
+
+  const downloadCurrentSurahAudio = async () => {
+    if (savingAudio) return
+    setSavingAudio(true)
+    try {
+      const track = await fetchAyahRangeSegment(surahNumber, 1, maxAyah, reciter)
+      await saveAudioOffline(track.audioUrl, surahNumber, reciter)
+      setOfflineAudioSaved(true)
+      showToast(`حُفظ صوت سورة ${currentSurah?.name} على الجهاز.`)
+    } catch {
+      showToast('تعذّر حفظ السورة. تأكد من الاتصال والمساحة المتاحة، ثم أعد المحاولة خارج Knox إذا كان يحجب الصوت.')
+    } finally { setSavingAudio(false) }
+  }
+
+  const downloadFullQuranAudio = async () => {
+    if (offlinePackProgress) {
+      offlinePackRun.current += 1
+      setOfflinePackProgress(null)
+      showToast('أُوقف التنزيل. السور التي اكتمل تنزيلها محفوظة على الجهاز.')
+      return
+    }
+    const run = ++offlinePackRun.current
+    const allSurahs = [...surahs].sort((a, b) => a.number - b.number)
+    setOfflinePackProgress({ done: 0, total: allSurahs.length })
+    let done = 0
+    for (const surah of allSurahs) {
+      if (run !== offlinePackRun.current) return
+      try {
+        const alreadySaved = await hasOfflineAudio(surah.number, reciter)
+        if (!alreadySaved) {
+          const track = await fetchAyahRangeSegment(surah.number, 1, surah.numberOfAyahs, reciter)
+          await saveAudioOffline(track.audioUrl, surah.number, reciter)
+        }
+        done += 1
+        setOfflinePackProgress({ done, total: allSurahs.length })
+      } catch {
+        setOfflinePackProgress(null)
+        showToast(`توقف التنزيل عند سورة ${surah.name}. تحقق من الاتصال والمساحة، ثم استأنف.`)
+        return
+      }
+    }
+    if (run === offlinePackRun.current) {
+      setOfflinePackProgress(null)
+      setOfflineAudioSaved(true)
+      showToast(`اكتمل حفظ القرآن كاملاً بصوت ${reciters.find((item) => item.value === reciter)?.label ?? 'القارئ'}.`)
+    }
+  }
 
   const playFullSurah = () => {
     stopPlayback()
     const run = ++playbackRun.current
-    const audio = new Audio(surahAudioUrl(surahNumber, reciter))
+    const audio = new Audio()
+    audio.preload = 'auto'
     audioRef.current = audio
-    setPreparingAudio(false)
+    setPreparingAudio(true)
     setActiveAudioAyah(null)
-    setPlaying(true)
+    setPlaying(false)
+    audio.onplaying = () => { setPreparingAudio(false); setPlaying(true) }
     audio.onended = () => {
       if (run !== playbackRun.current) return
       audioRef.current = null
+      setPreparingAudio(false)
       setPlaying(false)
     }
     audio.onerror = () => {
       if (run !== playbackRun.current) return
       audioRef.current = null
+      setPreparingAudio(false)
       setPlaying(false)
-      showToast('تعذّر تحميل تلاوة السورة كاملة لهذا القارئ. تحقق من الاتصال وحاول مجدداً.')
+      showToast('الصوت غير متاح أو غير محفوظ على الجهاز. احفظ السورة أولاً أثناء توفر الاتصال.')
     }
-    void audio.play().catch(() => {
+    void fetchAyahRangeSegment(surahNumber, 1, maxAyah, reciter).then((track) => {
       if (run !== playbackRun.current) return
+      audio.src = track.audioUrl
+      audio.load()
+      void audio.play().catch(() => {
+        if (run !== playbackRun.current) return
+        audioRef.current = null
+        setPreparingAudio(false)
+        setPlaying(false)
+        showToast('المتصفح منع تشغيل الصوت. اضغط الاستماع مرة أخرى.')
+      })
+    }).catch(() => {
+      if (run !== playbackRun.current) return
+      audio.onerror = null
       audioRef.current = null
+      setPreparingAudio(false)
       setPlaying(false)
-      showToast('تعذّر بدء التلاوة؛ قد يمنع المتصفح تشغيل الصوت.')
+      showToast('اتصل مرة واحدة واحفظ ملف القارئ وبيانات التوقيت للاستماع دون إنترنت.')
     })
   }
 
@@ -762,33 +732,31 @@ export default function App() {
       return
     }
     const recognition = new SpeechRecognition()
+    if (!('processLocally' in recognition)) {
+      setSpeechError('هذا المتصفح لا يدعم التسميع المحلي. استخدم متصفحاً يدعم حزمة التعرف العربية على الجهاز؛ لم أرسل صوتك إلى خدمة خارجية.')
+      return
+    }
     speechRef.current = recognition
     recognition.lang = 'ar-EG'
+    recognition.processLocally = true
     recognition.continuous = true
     recognition.interimResults = true
     recognition.maxAlternatives = 3
     recognition.onresult = (event: any) => {
-      const expectedWords = targetAyahs.flatMap((ayah) => normalizeRecitationWord(ayah.text).split(' ').filter(Boolean))
-      let expectedCursor = 0
+      let acceptedText = ''
       const value = Array.from(event.results as ArrayLike<ArrayLike<{ transcript: string }>>).map((result) => {
         const candidates = Array.from(result).map((alternative) => alternative.transcript)
         const scoreCandidate = (candidate: string) => {
-          let cursor = expectedCursor
-          let score = 0
-          for (const word of normalizeRecitationWord(candidate).split(' ').filter(Boolean)) {
-            const match = expectedWords.findIndex((target, index) => index >= cursor && index < cursor + 7 && target === word)
-            if (match >= 0) { score += 8 - (match - cursor); cursor = match + 1 }
-            else { score -= 1; cursor += 1 }
-          }
-          return { score, cursor }
+          const compared = compareRecitation(targetAyahs, `${acceptedText} ${candidate}`)
+          return compared.spokenWords.reduce((score, word) => score + (word.correct ? 2 : -1), 0)
         }
         let chosen = candidates[0] ?? ''
         let chosenScore = scoreCandidate(chosen)
         for (const candidate of candidates.slice(1)) {
           const candidateScore = scoreCandidate(candidate)
-          if (candidateScore.score > chosenScore.score) { chosen = candidate; chosenScore = candidateScore }
+          if (candidateScore > chosenScore) { chosen = candidate; chosenScore = candidateScore }
         }
-        expectedCursor = Math.max(expectedCursor, chosenScore.cursor)
+        acceptedText = `${acceptedText} ${chosen}`.trim()
         return chosen
       }).join(' ')
       setTranscript(value)
@@ -799,7 +767,8 @@ export default function App() {
     recognition.onerror = (event: { error?: string }) => {
       const messages: Record<string, string> = {
         'not-allowed': 'اسمح للمتصفح بالوصول إلى الميكروفون، أو تحقق من سياسة Knox على الجهاز.',
-        'service-not-allowed': 'سياسة الجهاز تمنع خدمة التعرف الصوتي. جرّب متصفحاً مسموحاً به من مسؤول Knox.',
+        'service-not-allowed': 'حزمة التعرف العربية المحلية غير مثبتة أو محجوبة. ثبّتها مرة واحدة من إعدادات المتصفح أثناء توفر الاتصال.',
+        'language-not-supported': 'هذا المتصفح لا يملك حزمة عربية للتعرف الصوتي المحلي.',
         network: 'خدمة التعرف الصوتي تحتاج اتصالاً بالإنترنت، ويبدو أن الشبكة أو Knox تحجبها.',
         'audio-capture': 'لم يتم العثور على ميكروفون متاح لهذا المتصفح.',
         'no-speech': 'لم يلتقط المتصفح صوتاً. قرّب الجهاز وتحدث بوضوح ثم حاول مجدداً.',
@@ -931,7 +900,9 @@ export default function App() {
             mode={viewMode} onMode={setViewMode} start={rangeStart} end={rangeEnd} max={maxAyah}
             onRange={changePracticeRange}
             repeat={repeatCount} onRepeat={setRepeatCount} reciter={reciter} onReciter={setReciter}
-            playing={playing} preparing={preparingAudio} onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
+            playing={playing} preparing={preparingAudio} offlineAudioSaved={offlineAudioSaved} savingAudio={savingAudio} onDownloadAudio={() => void downloadCurrentSurahAudio()}
+            offlinePackProgress={offlinePackProgress} onDownloadFullQuran={() => void downloadFullQuranAudio()}
+            onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
             listening={listening} onListen={startListening} transcript={transcript} spokenWords={spokenWords} speechError={speechError}
           />
 

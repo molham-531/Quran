@@ -1,4 +1,4 @@
-import { BookOpen, CircleHelp, Eye, EyeOff, Headphones, Mic, MicOff, Repeat2, Sparkles } from 'lucide-react'
+import { BookOpen, Check, CircleHelp, Download, Eye, EyeOff, Headphones, Mic, MicOff, Repeat2, Sparkles } from 'lucide-react'
 import type { ViewMode } from './types'
 
 type Props = {
@@ -14,6 +14,11 @@ type Props = {
   onReciter: (value: string) => void
   playing: boolean
   preparing: boolean
+  offlineAudioSaved: boolean
+  savingAudio: boolean
+  onDownloadAudio: () => void
+  offlinePackProgress: { done: number; total: number } | null
+  onDownloadFullQuran: () => void
   onPlay: () => void
   onPlaySurah: () => void
   onStop: () => void
@@ -68,7 +73,14 @@ export default function MemorizationPanel(props: Props) {
             {props.playing ? <><Headphones size={16} /> إيقاف التلاوة</> : props.preparing ? <><Headphones size={16} /> إلغاء التجهيز</> : <><Headphones size={16} /> تلاوة المدى المحدد</>}
           </button>
           <button className="button-secondary full-width" onClick={props.onPlaySurah}><Headphones size={15} /> استمع للسورة كاملة</button>
+          <button className="button-secondary full-width offline-save-button" onClick={props.onDownloadAudio} disabled={props.savingAudio}>
+            {props.savingAudio ? <><Download size={15} className="spin" /> جارٍ حفظ الصوت على الجهاز…</> : props.offlineAudioSaved ? <><Check size={15} /> صوت السورة محفوظ دون إنترنت</> : <><Download size={15} /> حفظ صوت السورة دون إنترنت</>}
+          </button>
+          <button className="button-secondary full-width offline-save-button" onClick={props.onDownloadFullQuran}>
+            {props.offlinePackProgress ? <><Download size={15} /> إيقاف تنزيل المصحف ({props.offlinePackProgress.done}/{props.offlinePackProgress.total})</> : <><Download size={15} /> حفظ المصحف كاملاً لهذا القارئ</>}
+          </button>
         </div>
+        <p className="offline-audio-note">احفظ السورة أو المصحف أثناء توفر الاتصال؛ التنزيل قابل للاستئناف وقد يحتاج مساحة كبيرة. بعد الحفظ تعمل التلاوة من ذاكرة الجهاز دون مصدر صوت خارجي.</p>
       </div>}
 
       {props.mode === 'selftest' && <div className="practice-content">
