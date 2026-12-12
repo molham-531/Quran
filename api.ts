@@ -106,6 +106,13 @@ export function ayahAudioUrl(ayahNumber: number, edition: string) {
   return `${CDN}/audio/128/${edition}/${ayahNumber}.mp3`
 }
 
+export function ayahRangeAudioUrl(surahNumber: number, fromAyah: number, toAyah: number, edition: string) {
+  // Keep the selection in one continuous surah recording. MP3Quran prepares a
+  // single clip, avoiding per-ayah audio restarts on mobile browsers.
+  if (edition !== 'ar.husary') return null
+  return `https://api.mp3quran.net/v4/recitations/mahmoud-husary/r1/surahs/${surahNumber}/clip?ayah=${fromAyah}-${toAyah}`
+}
+
 export function surahAudioUrl(surahNumber: number, edition: string) {
   const paddedSurah = String(surahNumber).padStart(3, '0')
   if (edition === 'ar.husary') {

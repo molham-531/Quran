@@ -4,7 +4,7 @@ import {
   CircleHelp, Clock3, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, Maximize2,
   Moon, Palette, Search, Sun, X,
 } from 'lucide-react'
-import { ayahAudioUrl, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, searchQuran, surahAudioUrl } from './api'
+import { ayahAudioUrl, ayahRangeAudioUrl, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, searchQuran, surahAudioUrl } from './api'
 import type { Ayah, BrowseMode, SurahMeta, TajweedRule, ViewMode } from './types'
 import { fallbackSurahs, sampleAyahs, tajweedRules } from './data'
 import { normalizeArabic } from './tajweed'
@@ -19,6 +19,15 @@ type SavedState = { ayahs: SavedAyah[]; lastRead?: { browseMode: BrowseMode; bro
 type CachedContent = { browseMode: BrowseMode; browseId: number; ayahs: Ayah[] }
 type SpeechMarks = Record<number, { correct: number[]; wrong: number[] }>
 type SpokenWord = { text: string; correct: boolean }
+
+function normalizeRecitationWord(value: string) {
+  return normalizeArabic(value)
+    .replace(/الصلوة/gu, 'الصلاة').replace(/صلوة/gu, 'صلاة')
+    .replace(/الزكوة/gu, 'الزكاة').replace(/زكوة/gu, 'زكاة')
+    .replace(/الحيوة/gu, 'الحياة').replace(/حيوة/gu, 'حياة')
+    .replace(/النجوة/gu, 'النجاة').replace(/نجوة/gu, 'نجاة')
+    .replace(/الربوا/gu, 'الربا')
+}
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -36,9 +45,9 @@ function toSurahMeta(apiSurah: SurahMeta[]): SurahMeta[] {
 }
 
 function compareRecitation(targetAyahs: Ayah[], transcript: string) {
-  const targets = targetAyahs.flatMap((ayah) => normalizeArabic(ayah.text).split(' ').filter(Boolean)
+  const targets = targetAyahs.flatMap((ayah) => normalizeRecitationWord(ayah.text).split(' ').filter(Boolean)
     .map((text, wordIndex) => ({ ayah: ayah.number, wordIndex, text })))
-  const spoken = normalizeArabic(transcript).split(' ').filter(Boolean)
+  const spoken = normalizeRecitationWord(transcript).split(' ').filter(Boolean)
   const marks: SpeechMarks = {}
   const spokenWords: SpokenWord[] = []
   let cursor = 0
@@ -121,6 +130,7 @@ export default function App() {
   const rootRef = useRef<HTMLDivElement>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const audioQueueRef = useRef<HTMLAudioElement[]>([])
+  const clipObjectUrlRef = useRef<string | null>(null)
   const playbackRun = useRef(0)
   const speechRef = useRef<any>(null)
   const revealTimers = useRef<Record<string, number>>({})
@@ -405,6 +415,8 @@ export default function App() {
   const stopPlayback = useCallback(() => {
     playbackRun.current += 1
     audioRef.current?.pause()
+    if (clipObjectUrlRef.current) URL.revokeObjectURL(clipObjectUrlRef.current)
+    clipObjectUrlRef.current = null
     audioRef.current = null
     audioQueueRef.current.forEach((audio) => {
       audio.pause()
@@ -532,6 +544,98 @@ export default function App() {
     playAt(0, createAudio(0))
   }, [showToast, stopPlayback])
 
+  const startRangeClipPlayback = useCallback((url: string, repeats: number) => {
+    stopPlayback()
+    const run = ++playbackRun.current
+    const audio = new Audio()
+    audio.preload = 'auto'
+    audioRef.current = audio
+    setPreparingAudio(true)
+    setPlaying(false)
+    setRepeatProgress(1)
+    let repetition = 1
+    const clearObjectUrl = () => {
+      if (clipObjectUrlRef.current) URL.revokeObjectURL(clipObjectUrlRef.current)
+      clipObjectUrlRef.current = null
+    }
+    const fail = (message: string) => {
+      if (run !== playbackRun.current) return
+      clearObjectUrl()
+      audio.onerror = null
+      audio.onended = null
+      setPreparingAudio(false)
+      setPlaying(false)
+      setActiveAudioAyah(null)
+      audioRef.current = null
+      showToast(message)
+    }
+
+    audio.onplaying = () => { setPreparingAudio(false); setPlaying(true) }
+    audio.onended = () => {
+      if (run !== playbackRun.current) return
+      if (repetition < repeats) {
+        repetition += 1
+        setRepeatProgress(repetition)
+        audio.currentTime = 0
+        void audio.play().catch(() => fail('انتهى المقطع وتعذّر تكراره. اضغط تشغيل مرة أخرى.'))
+      } else {
+        clearObjectUrl()
+        audioRef.current = null
+        setPreparingAudio(false)
+        setPlaying(false)
+        setActiveAudioAyah(null)
+      }
+    }
+    audio.onerror = () => fail('تعذّر فتح مقطع الآيات. قد تحجب سياسة Knox نطاق api.mp3quran.net؛ جرّب السماح به على الجهاز.')
+
+    const prepareAndPlay = async () => {
+      let source = url
+      let ready = false
+      for (let attempt = 0; attempt < 8 && run === playbackRun.current; attempt += 1) {
+        let response: Response
+        try {
+          response = await fetch(url, { redirect: 'manual', cache: 'no-store' })
+        } catch {
+          // If CORS or a managed-device filter blocks fetch, the media element may
+          // still be permitted to follow the clip endpoint's redirect.
+          ready = true
+          break
+        }
+        if (response.status === 202 || response.status === 503) {
+          const retryAfter = Number(response.headers.get('Retry-After'))
+          await new Promise((resolve) => window.setTimeout(resolve, Math.min(6000, Math.max(1000, retryAfter * 1000 || 1200))))
+          continue
+        }
+        if (response.type === 'opaqueredirect' || response.status === 0 || response.status === 302 || response.status === 307) {
+          ready = true
+          break
+        }
+        if (response.ok) {
+          const contentType = response.headers.get('Content-Type') ?? ''
+          if (contentType.startsWith('audio/')) {
+            clipObjectUrlRef.current = URL.createObjectURL(await response.blob())
+            source = clipObjectUrlRef.current
+          }
+          ready = true
+          break
+        }
+        throw new Error(`HTTP ${response.status}`)
+      }
+      if (run !== playbackRun.current) return
+      if (!ready) {
+        fail('استغرق إعداد مقطع الآيات وقتًا طويلًا. حاول تشغيل المدى مرة أخرى بعد قليل.')
+        return
+      }
+      audio.src = source
+      audio.load()
+      void audio.play().catch((error: unknown) => {
+        const name = error instanceof DOMException ? error.name : ''
+        fail(name === 'NotAllowedError' ? 'المتصفح منع تشغيل الصوت بعد تجهيز المقطع. اضغط تشغيل مرة أخرى.' : 'تعذّر بدء مقطع الآيات؛ تحقق من اتصال الجهاز بخادم الصوت.')
+      })
+    }
+    void prepareAndPlay().catch(() => fail('تعذّر تجهيز مقطع الآيات. تحقق من اتصال الجهاز وحاول مجددًا.'))
+  }, [showToast, stopPlayback])
+
   const playRange = () => {
     const selected = ayahs.filter((ayah) => {
       const number = displayAyahNumber(ayah)
@@ -539,6 +643,11 @@ export default function App() {
     })
     if (!selected.length) {
       showToast('حدد مدى آيات موجوداً في المقطع الحالي أولاً')
+      return
+    }
+    const clipUrl = ayahRangeAudioUrl(surahNumber, rangeStart, rangeEnd, reciter)
+    if (clipUrl) {
+      startRangeClipPlayback(clipUrl, repeatCount)
       return
     }
     startContinuousPlayback(selected, repeatCount, reciter)
@@ -641,11 +750,34 @@ export default function App() {
     }
     const recognition = new SpeechRecognition()
     speechRef.current = recognition
-    recognition.lang = 'ar-SA'
+    recognition.lang = 'ar-EG'
     recognition.continuous = true
     recognition.interimResults = true
+    recognition.maxAlternatives = 3
     recognition.onresult = (event: any) => {
-      const value = Array.from(event.results as ArrayLike<{ 0: { transcript: string } }>).map((result) => result[0].transcript).join(' ')
+      const expectedWords = targetAyahs.flatMap((ayah) => normalizeRecitationWord(ayah.text).split(' ').filter(Boolean))
+      let expectedCursor = 0
+      const value = Array.from(event.results as ArrayLike<ArrayLike<{ transcript: string }>>).map((result) => {
+        const candidates = Array.from(result).map((alternative) => alternative.transcript)
+        const scoreCandidate = (candidate: string) => {
+          let cursor = expectedCursor
+          let score = 0
+          for (const word of normalizeRecitationWord(candidate).split(' ').filter(Boolean)) {
+            const match = expectedWords.findIndex((target, index) => index >= cursor && index < cursor + 7 && target === word)
+            if (match >= 0) { score += 8 - (match - cursor); cursor = match + 1 }
+            else { score -= 1; cursor += 1 }
+          }
+          return { score, cursor }
+        }
+        let chosen = candidates[0] ?? ''
+        let chosenScore = scoreCandidate(chosen)
+        for (const candidate of candidates.slice(1)) {
+          const candidateScore = scoreCandidate(candidate)
+          if (candidateScore.score > chosenScore.score) { chosen = candidate; chosenScore = candidateScore }
+        }
+        expectedCursor = Math.max(expectedCursor, chosenScore.cursor)
+        return chosen
+      }).join(' ')
       setTranscript(value)
       const comparison = compareRecitation(targetAyahs, value)
       setSpeechMarks(comparison.marks)
