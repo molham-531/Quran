@@ -115,7 +115,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .brand-lockup { display: flex; align-items: center; gap: 10px; min-width: 145px; }
 .brand-mark { width: 42px; height: 42px; display: grid; place-items: center; position: relative; border: 1px solid rgba(187, 154, 86, 0.48); border-radius: 14px 14px 14px 5px; color: var(--green-deep); background: var(--green-pale); transform: rotate(-3deg); }
 .brand-mark::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(187, 154, 86, 0.45); border-radius: inherit; }
-.brand-mark > span { font-family: 'AmiriQuranMarks', 'UthmaniHafs', serif; font-size: 25px; font-weight: 700; transform: rotate(3deg); }
+.brand-mark > span { position: relative; top: -2px; font-family: 'AmiriQuranMarks', 'UthmaniHafs', serif; font-size: 25px; font-weight: 700; line-height: 1; transform: rotate(3deg); }
 .brand-mark.tiny { width: 31px; height: 31px; border-radius: 10px 10px 10px 4px; }
 .brand-mark.tiny > span { font-size: 19px; }
 .brand-name { display: flex; flex-direction: column; line-height: 1.2; }
@@ -598,14 +598,14 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
 .speech-online-button { margin-top: 8px; font-size: 10px; }
 @keyframes sync-pulse { 50% { opacity: .45; } }
 
-.auth-page { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 5%, var(--green-pale), transparent 45%), var(--page); color: var(--ink); }
+.auth-page { --page: #171b19; --surface: #202522; --surface-soft: #272d29; --ink: #e8e8df; --muted: #a2aa9e; --line: #343b35; --line-strong: #465047; --green: #8ab18f; --green-deep: #a7cba9; --green-pale: #2c3b31; --gold: #cbb074; --shadow: 0 10px 30px rgba(0, 0, 0, .2); min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; color-scheme: dark; background: radial-gradient(ellipse at 50% 5%, var(--green-pale), transparent 45%), var(--page); color: var(--ink); }
 .auth-card { width: min(100%, 440px); padding: 31px 32px 24px; border: 1px solid var(--line); border-radius: 23px; background: var(--surface); box-shadow: 0 24px 70px rgba(20, 26, 20, .13); animation: modal-in 220ms ease both; }
 .auth-brand { display: flex; align-items: center; gap: 11px; margin-bottom: 28px; }
 .auth-brand > div:last-child { display: flex; flex-direction: column; gap: 3px; }
 .auth-brand strong { font-size: 18px; }
 .auth-brand small { color: var(--muted); font-size: 10px; }
 .auth-mark { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--gold) 55%, var(--line)); border-radius: 16px 16px 16px 6px; background: var(--green-pale); color: var(--green-deep); }
-.auth-mark span { font-family: 'AmiriQuranMarks', 'UthmaniHafs', serif; font-size: 27px; }
+.auth-mark span { position: relative; top: -3px; font-family: 'AmiriQuranMarks', 'UthmaniHafs', serif; font-size: 27px; line-height: 1; }
 .auth-card > .eyebrow { color: var(--green-deep); }
 .auth-card h1 { margin: 8px 0; font-size: 25px; letter-spacing: -.4px; }
 .auth-lead, .setup-card > p { margin: 0 0 20px; color: var(--muted); font-size: 12px; line-height: 1.9; }
