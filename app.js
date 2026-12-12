@@ -1516,9 +1516,9 @@ mushafSwipeArea.addEventListener("touchend", (event) => {
   touchStartPoint = null;
   if (Math.abs(deltaX) < 64 || Math.abs(deltaX) < Math.abs(deltaY) * 1.35) return;
   // Move forward in the surah list when the finger travels to the right.
-  const swipeRight = deltaX > 0;
-  if (swipeRight && activeSurah < 114) selectSurah(activeSurah + 1);
-  else if (!swipeRight && activeSurah > 1) selectSurah(activeSurah - 1);
+    const swipeRight = deltaX > 0;
+  if (!swipeRight && activeSurah < 114) selectSurah(activeSurah + 1);
+  else if (swipeRight && activeSurah > 1) selectSurah(activeSurah - 1);
 }, { passive: true });
 mushafSwipeArea.addEventListener("touchcancel", () => { touchStartPoint = null; }, { passive: true });
 document.addEventListener("fullscreenchange", () => {
