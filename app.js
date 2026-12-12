@@ -1,4 +1,4 @@
-const DEFAULT_SURAH = 1;
+const TOTAL_PAGES = 604;
 const FONT_SIZE_MIN = 24;
 const FONT_SIZE_MAX = 46;
 const TAJWEED_CLASSES = new Set([
@@ -23,9 +23,11 @@ const elements = {
   details: document.querySelector("#surah-details"),
   location: document.querySelector("#location-label"),
   surahJump: document.querySelector("#surah-jump"),
+  pageNumber: document.querySelector("#page-number"),
+  pageJumpForm: document.querySelector("#page-jump-form"),
+  pageFooterNumber: document.querySelector("#page-footer-number"),
   text: document.querySelector("#quran-text"),
   bismillah: document.querySelector("#bismillah"),
-  previousVerseSentinel: document.querySelector("#previous-verse-sentinel"),
   shell: document.querySelector(".site-shell"),
   loading: document.querySelector("#loading-message"),
   error: document.querySelector("#error-message"),
@@ -85,19 +87,15 @@ const elements = {
 
 let verses = [];
 let versesBySurah = new Map();
+let verseIndexByKey = new Map();
 let chapters = [];
-let activeSurah = DEFAULT_SURAH;
+let activeSurah = 1;
+let activePage = 1;
+let pageStartIndices = [];
 let toastTimer;
 let deferredInstallPrompt = null;
 let scrollBeforeZoom = 0;
-let prewarmGeneration = 0;
-let readingProgressObserver;
-let previousVerseObserver;
 let touchStartPoint = null;
-let surahRenderGeneration = 0;
-let renderedVerseStartIndex = 0;
-let renderedVerseEndIndex = 0;
-let activeChapterVerses = [];
 const pendingTajweedHighlights = new Map();
 let memoryProgress = { points: 0, best: {}, written: {}, audioReviewed: {}, audioMastered: {}, streak: 0, lastDay: "" };
 let mediaRecorder = null;
@@ -121,12 +119,41 @@ function arabicNumber(value) {
 
 function indexVersesBySurah() {
   versesBySurah = new Map();
-  for (const verse of verses) {
+  verseIndexByKey = new Map();
+  verses.forEach((verse, index) => {
     const separator = verse.verse_key.indexOf(":");
     const surahId = Number(verse.verse_key.slice(0, separator));
     if (!versesBySurah.has(surahId)) versesBySurah.set(surahId, []);
     versesBySurah.get(surahId).push(verse);
+    verseIndexByKey.set(verse.verse_key, index);
+  });
+}
+
+function indexMushafPages() {
+  const starts = window.MUSHAF_PAGE_STARTS;
+  if (!Array.isArray(starts) || starts.length !== TOTAL_PAGES) throw new Error("فهرس صفحات المصحف غير موجود");
+  pageStartIndices = starts.map((start) => verseIndexByKey.get(`${start.surah}:${start.ayah}`));
+  if (pageStartIndices.some((index) => !Number.isInteger(index))
+      || pageStartIndices[0] !== 0
+      || pageStartIndices.some((index, position) => position > 0 && index <= pageStartIndices[position - 1])) {
+    throw new Error("فهرس صفحات المصحف غير مكتمل");
   }
+}
+
+function pageForVerseKey(verseKey) {
+  const verseIndex = verseIndexByKey.get(verseKey);
+  if (verseIndex === undefined) return 1;
+  let low = 0;
+  let high = pageStartIndices.length - 1;
+  let pageIndex = 0;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    if (pageStartIndices[middle] <= verseIndex) {
+      pageIndex = middle;
+      low = middle + 1;
+    } else high = middle - 1;
+  }
+  return pageIndex + 1;
 }
 
 function readPreference(key) {
@@ -861,9 +888,6 @@ function isAttachedArabicMark(character) {
 
 const parsedTextMarkupRuns = new Map();
 const PARSED_RUN_CACHE_LIMIT = 1200;
-const INITIAL_RENDER_VERSES = 24;
-const VERSE_RENDER_CHUNK = 16;
-
 function parseTextMarkupRuns(markup) {
   markup = quranDisplayText(markup);
   const entries = [];
@@ -959,47 +983,6 @@ function getTextMarkupRuns(markup) {
     parsedTextMarkupRuns.delete(parsedTextMarkupRuns.keys().next().value);
   }
   return runs;
-}
-
-function prewarmNextSurah(surahId) {
-  const generation = ++prewarmGeneration;
-  const nextVerses = versesBySurah.get(surahId + 1);
-  if (!nextVerses?.length) return;
-
-  let index = 0;
-  function warm(deadline = null) {
-    if (generation !== prewarmGeneration) return;
-    let processed = 0;
-    while (index < nextVerses.length && processed < 8) {
-      if (deadline && processed > 0 && deadline.timeRemaining() < 4) break;
-      getTextMarkupRuns(nextVerses[index].text_uthmani_tajweed);
-      index += 1;
-      processed += 1;
-    }
-    if (index < nextVerses.length) schedule();
-  }
-
-  function schedule() {
-    if ("requestIdleCallback" in window) window.requestIdleCallback(warm, { timeout: 1200 });
-    else window.setTimeout(() => warm(), 30);
-  }
-
-  schedule();
-}
-
-function observeReadingProgress() {
-  if (!("IntersectionObserver" in window)) return;
-  readingProgressObserver?.disconnect();
-  readingProgressObserver = new IntersectionObserver((entries) => {
-    const visibleVerses = entries
-      .filter((entry) => entry.isIntersecting)
-      .sort((a, b) => Math.abs(a.boundingClientRect.top - window.innerHeight * 0.43)
-        - Math.abs(b.boundingClientRect.top - window.innerHeight * 0.43));
-    const verseKey = visibleVerses[0]?.target?.dataset.key;
-    if (verseKey) savePreference("mushaf-last-read", verseKey);
-  }, { rootMargin: "-38% 0px -52% 0px", threshold: 0 });
-
-  for (const verse of elements.text.querySelectorAll(".verse")) readingProgressObserver.observe(verse);
 }
 
 function decodeTextMarkup(markup, options = {}) {
@@ -1114,119 +1097,107 @@ function renderVerse(verse) {
   return wrapper;
 }
 
-function renderVerseRange(chapterVerses, start, end, prepend = false) {
+function renderSurahBreak(surahId) {
+  const chapter = chapters.find((item) => item.id === surahId);
+  if (!chapter) return null;
+
+  const section = document.createElement("section");
+  section.className = "surah-break";
+  section.dataset.surah = String(surahId);
+  const heading = document.createElement("h2");
+  heading.textContent = chapter.name_arabic;
+  section.append(heading);
+
+  if (chapter.bismillah_pre && surahId !== 1) {
+    const basmala = document.createElement("div");
+    basmala.className = "bismillah surah-bismillah";
+    const firstVerseMarkup = verses[0].text_uthmani_tajweed
+      .replace(/<span class=end>[\s\S]*?<\/span>/, "")
+      .trim();
+    basmala.append(decodeTextMarkup(firstVerseMarkup, { hideEnd: true }));
+    section.append(basmala);
+  }
+  return section;
+}
+
+function renderVerseRange(start, end) {
   const fragment = document.createDocumentFragment();
-  const rendered = [];
   for (let index = start; index < end; index += 1) {
-    const verse = renderVerse(chapterVerses[index]);
-    rendered.push(verse);
+    const sourceVerse = verses[index];
+    const [surahId, ayah] = sourceVerse.verse_key.split(":").map(Number);
+    if (ayah === 1 && index > start) fragment.append(renderSurahBreak(surahId));
+    const verse = renderVerse(sourceVerse);
     fragment.append(verse, document.createTextNode(" "));
   }
-  if (prepend) elements.text.prepend(fragment);
-  else elements.text.append(fragment);
-  if (readingProgressObserver) {
-    for (const verse of rendered) readingProgressObserver.observe(verse);
-  }
+  elements.text.append(fragment);
   applyTajweedHighlights();
 }
 
-function scheduleRemainingVerses(generation) {
-  if (renderedVerseEndIndex >= activeChapterVerses.length) return;
-  const renderNext = () => {
-    if (generation !== surahRenderGeneration || renderedVerseEndIndex >= activeChapterVerses.length) return;
-    const start = renderedVerseEndIndex;
-    const end = Math.min(start + VERSE_RENDER_CHUNK, activeChapterVerses.length);
-    renderVerseRange(activeChapterVerses, start, end);
-    renderedVerseEndIndex = end;
-    scheduleRemainingVerses(generation);
-  };
-  if ("requestIdleCallback" in window) window.requestIdleCallback(renderNext, { timeout: 700 });
-  else window.setTimeout(renderNext, 16);
-}
-
-function loadPreviousVerseChunk() {
-  if (renderedVerseStartIndex <= 0) return;
-  const start = Math.max(0, renderedVerseStartIndex - VERSE_RENDER_CHUNK);
-  const oldTop = elements.text.getBoundingClientRect().top;
-  renderVerseRange(activeChapterVerses, start, renderedVerseStartIndex, true);
-  renderedVerseStartIndex = start;
-  elements.previousVerseSentinel.hidden = start === 0;
-  const shift = elements.text.getBoundingClientRect().top - oldTop;
-  if (document.body.classList.contains("reader-zoom")) elements.shell.scrollTop += shift;
-  else window.scrollBy(0, shift);
-}
-
-function observePreviousVerses() {
-  previousVerseObserver?.disconnect();
-  if (!("IntersectionObserver" in window)) return;
-  previousVerseObserver = new IntersectionObserver((entries) => {
-    if (entries.some((entry) => entry.isIntersecting)) loadPreviousVerseChunk();
-  }, { rootMargin: "120px 0px 0px 0px", threshold: 0 });
-  previousVerseObserver.observe(elements.previousVerseSentinel);
-}
-
-function renderSurah(surahId, focusAyah = null) {
+function renderPage(pageNumber, focusVerseKey = null) {
   if (mediaRecorder?.state === "recording") mediaRecorder.stop();
+  const parsedPage = Number.parseInt(pageNumber, 10);
+  const safePage = Math.min(Math.max(parsedPage || 1, 1), TOTAL_PAGES);
+  const startIndex = pageStartIndices[safePage - 1];
+  const endIndex = safePage < TOTAL_PAGES ? pageStartIndices[safePage] : verses.length;
+  const firstVerse = verses[startIndex];
+  if (!firstVerse) return;
+
+  const focusIndex = focusVerseKey ? verseIndexByKey.get(focusVerseKey) : undefined;
+  const visibleFocusKey = Number.isInteger(focusIndex) && focusIndex >= startIndex && focusIndex < endIndex
+    ? focusVerseKey
+    : null;
+  const currentVerse = visibleFocusKey ? verses[focusIndex] : firstVerse;
+  const [surahId, currentAyah] = currentVerse.verse_key.split(":").map(Number);
   const chapter = chapters.find((item) => item.id === surahId);
   if (!chapter) return;
+
   clearTajweedHighlights();
-  const generation = ++surahRenderGeneration;
-  readingProgressObserver?.disconnect();
-  readingProgressObserver = null;
+  activePage = safePage;
   activeSurah = chapter.id;
   elements.surahJump.value = String(chapter.id);
   const chapterVerses = versesBySurah.get(chapter.id) || [];
-  const targetAyah = focusAyah && chapterVerses.some((verse) => verse.verse_key === `${chapter.id}:${focusAyah}`)
-    ? Number(focusAyah)
-    : null;
   elements.practiceSurah.value = String(chapter.id);
-  populatePracticeRange(chapterVerses, targetAyah || 1);
-  savePreference("mushaf-last-read", `${chapter.id}:${targetAyah || 1}`);
+  populatePracticeRange(chapterVerses, currentAyah);
 
   elements.title.textContent = chapter.name_arabic;
-  elements.details.textContent = `السورة ${arabicNumber(chapter.id)} من ١١٤ · ${arabicNumber(chapter.verses_count)} آيات`;
-  elements.location.textContent = `القرآن الكريم · ${chapter.name_arabic}`;
+  elements.details.textContent = `الصفحة ${arabicNumber(safePage)} من ${arabicNumber(TOTAL_PAGES)}`;
+  elements.location.textContent = `القرآن الكريم · الصفحة ${arabicNumber(safePage)}`;
+  elements.pageNumber.value = String(safePage);
+  elements.pageFooterNumber.textContent = arabicNumber(safePage);
   elements.text.replaceChildren();
-  activeChapterVerses = chapterVerses;
-  const requestedIndex = targetAyah ? targetAyah - 1 : 0;
-  renderedVerseStartIndex = Math.max(0, requestedIndex - Math.floor(INITIAL_RENDER_VERSES / 2));
-  renderedVerseEndIndex = Math.min(renderedVerseStartIndex + INITIAL_RENDER_VERSES, chapterVerses.length);
-  elements.previousVerseSentinel.hidden = renderedVerseStartIndex === 0;
-
   elements.bismillah.replaceChildren();
-  elements.bismillah.hidden = !chapter.bismillah_pre;
-  if (chapter.bismillah_pre) {
-    const firstVerseMarkup = verses[0].text_uthmani_tajweed.replace(/<span class=end>[\s\S]*?<\/span>/, "").trim();
+  const firstAyah = Number(firstVerse.verse_key.split(":")[1]);
+  elements.bismillah.hidden = firstAyah !== 1 || !chapter.bismillah_pre;
+  if (!elements.bismillah.hidden) {
+    const firstVerseMarkup = verses[0].text_uthmani_tajweed
+      .replace(/<span class=end>[\s\S]*?<\/span>/, "")
+      .trim();
     elements.bismillah.append(decodeTextMarkup(firstVerseMarkup, { hideEnd: true }));
   }
-  renderVerseRange(chapterVerses, renderedVerseStartIndex, renderedVerseEndIndex);
+  renderVerseRange(startIndex, endIndex);
 
   for (const item of elements.list.querySelectorAll(".surah-item")) {
     item.setAttribute("aria-current", String(Number(item.dataset.surah) === chapter.id ? "page" : "false"));
   }
-  elements.previous.disabled = chapter.id === 1;
-  elements.next.disabled = chapter.id === 114;
+  elements.previous.disabled = safePage === 1;
+  elements.next.disabled = safePage === TOTAL_PAGES;
   elements.loading.hidden = true;
   elements.error.hidden = true;
-  const targetHash = targetAyah ? `#verse-${chapter.id}-${targetAyah}` : "";
-  if (window.location.protocol !== "file:") {
-    try { history.replaceState(null, "", `?surah=${chapter.id}${targetHash}`); } catch { /* Navigation still works without a URL update. */ }
-  }
   if (document.body.classList.contains("reader-zoom")) elements.shell.scrollTo({ top: 0, behavior: "auto" });
   else window.scrollTo({ top: 0, behavior: "auto" });
   requestAnimationFrame(() => {
-    observeReadingProgress();
-    observePreviousVerses();
-    if (targetAyah) {
-      document.querySelector(`#verse-${chapter.id}-${targetAyah}`)?.scrollIntoView({ block: "center", behavior: "auto" });
+    if (visibleFocusKey) {
+      document.querySelector(`#verse-${visibleFocusKey.replace(":", "-")}`)?.scrollIntoView({ block: "center", behavior: "auto" });
     }
   });
-  scheduleRemainingVerses(generation);
-  prewarmNextSurah(chapter.id);
 }
 
 function selectSurah(surahId, focusAyah = null) {
-  renderSurah(surahId, focusAyah);
+  const chapter = chapters.find((item) => item.id === surahId);
+  if (!chapter) return;
+  const focusVerseKey = focusAyah ? `${surahId}:${focusAyah}` : null;
+  const page = pageForVerseKey(focusVerseKey || `${surahId}:1`);
+  renderPage(page, focusVerseKey);
 }
 
 function stripMarkup(text) {
@@ -1361,21 +1332,15 @@ function init() {
     verses = quranData.verses;
     indexVersesBySurah();
     chapters = chapterData.chapters;
+    indexMushafPages();
     loadMemoryProgress();
     renderMemoryProgress();
     populatePracticeSurahs();
     renderSurahList();
-    const params = new URLSearchParams(window.location.search);
-    const requestedSurah = Number(params.get("surah"));
-    const explicitSurah = chapters.some((chapter) => chapter.id === requestedSurah);
-    const savedLocation = readPreference("mushaf-last-read")?.match(/^(\d+):(\d+)$/);
-    const savedSurah = savedLocation ? Number(savedLocation[1]) : null;
-    const initialSurah = explicitSurah
-      ? requestedSurah
-      : chapters.some((chapter) => chapter.id === savedSurah) ? savedSurah : DEFAULT_SURAH;
-    const requestedAyah = window.location.hash.match(/^#verse-\d+-(\d+)$/)?.[1];
-    const savedAyah = savedSurah === initialSurah && savedLocation ? Number(savedLocation[2]) : null;
-    renderSurah(initialSurah, requestedAyah ? Number(requestedAyah) : savedAyah);
+    if (window.location.protocol !== "file:" && (window.location.search || window.location.hash)) {
+      try { history.replaceState(null, "", window.location.pathname); } catch { /* Reading still starts from the first page. */ }
+    }
+    renderPage(1);
   } catch (error) {
     console.error(error);
     elements.loading.hidden = true;
@@ -1438,6 +1403,10 @@ window.addEventListener("appinstalled", () => {
 });
 if (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true) hideInstallButton();
 elements.surahJump.addEventListener("change", () => selectSurah(Number(elements.surahJump.value), 1));
+elements.pageJumpForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  renderPage(Number(elements.pageNumber.value));
+});
 elements.practiceSurah.addEventListener("change", () => {
   selectSurah(Number(elements.practiceSurah.value), 1);
 });
@@ -1493,12 +1462,12 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && document.body.classList.contains("reader-zoom")) setReaderZoom(false);
   if (event.altKey || event.ctrlKey || event.metaKey
       || event.target.closest?.("input, textarea, select, [contenteditable='true']")) return;
-   if (event.key === "ArrowLeft" && activeSurah < 114) {
+  if (event.key === "ArrowLeft" && activePage > 1) {
     event.preventDefault();
-    selectSurah(activeSurah + 1);
-  } else if (event.key === "ArrowRight" && activeSurah > 1) {
+    renderPage(activePage - 1);
+  } else if (event.key === "ArrowRight" && activePage < TOTAL_PAGES) {
     event.preventDefault();
-    selectSurah(activeSurah - 1);
+    renderPage(activePage + 1);
   }
 });
 const mushafSwipeArea = document.querySelector(".mushaf-page");
@@ -1515,18 +1484,17 @@ mushafSwipeArea.addEventListener("touchend", (event) => {
   const deltaY = event.changedTouches[0].clientY - touchStartPoint.y;
   touchStartPoint = null;
   if (Math.abs(deltaX) < 64 || Math.abs(deltaX) < Math.abs(deltaY) * 1.35) return;
-  // Move forward in the surah list when the finger travels to the right.
-    const swipeRight = deltaX > 0;
-if (swipeRight && activeSurah < 114) selectSurah(activeSurah + 1);
-else if (!swipeRight && activeSurah > 1) selectSurah(activeSurah - 1);
-
+  // Move to the next Mushaf page when the finger travels to the right.
+  const swipeRight = deltaX > 0;
+  if (swipeRight && activePage < TOTAL_PAGES) renderPage(activePage + 1);
+  else if (!swipeRight && activePage > 1) renderPage(activePage - 1);
 }, { passive: true });
 mushafSwipeArea.addEventListener("touchcancel", () => { touchStartPoint = null; }, { passive: true });
 document.addEventListener("fullscreenchange", () => {
   if (!document.fullscreenElement && document.body.classList.contains("reader-zoom")) setReaderZoom(false, false);
 });
-elements.previous.addEventListener("click", () => selectSurah(Math.max(1, activeSurah - 1)));
-elements.next.addEventListener("click", () => selectSurah(Math.min(114, activeSurah + 1)));
+elements.previous.addEventListener("click", () => renderPage(Math.max(1, activePage - 1)));
+elements.next.addEventListener("click", () => renderPage(Math.min(TOTAL_PAGES, activePage + 1)));
 document.querySelector("#smaller-text").addEventListener("click", () => {
   const current = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--quran-size"), 10) || 32;
   setFontSize(current - 2);
