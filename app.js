@@ -1493,12 +1493,12 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && document.body.classList.contains("reader-zoom")) setReaderZoom(false);
   if (event.altKey || event.ctrlKey || event.metaKey
       || event.target.closest?.("input, textarea, select, [contenteditable='true']")) return;
-  if (event.key === "ArrowLeft" && activeSurah > 1) {
-    event.preventDefault();
-    selectSurah(activeSurah - 1);
-  } else if (event.key === "ArrowRight" && activeSurah < 114) {
+   if (event.key === "ArrowLeft" && activeSurah < 114) {
     event.preventDefault();
     selectSurah(activeSurah + 1);
+  } else if (event.key === "ArrowRight" && activeSurah > 1) {
+    event.preventDefault();
+    selectSurah(activeSurah - 1);
   }
 });
 const mushafSwipeArea = document.querySelector(".mushaf-page");
