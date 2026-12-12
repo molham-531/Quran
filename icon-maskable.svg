@@ -1,58 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="100%" height="100%">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <!-- ظل خارجي ناعم مطابق لشريط المهام (Dock) في نظام ماك -->
-    <filter id="macShadow" x="-15%" y="-15%" width="130%" height="135%">
-      <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#000000" flood-opacity="0.35"/>
-    </filter>
-    <!-- تدرج لوني خفيف لإعطاء عمق عصري للخلفية -->
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#19332C"/>
       <stop offset="100%" stop-color="#0E1F1A"/>
     </linearGradient>
   </defs>
 
-  <!-- إطار أيقونة ماك المربع بحواف دائرية ناعمة (Squircle) -->
-  <rect x="10" y="10" width="108" height="108" rx="24" ry="24" fill="url(#bgGrad)" stroke="#264D42" stroke-width="1.5" filter="url(#macShadow)"/>
+  <!-- خلفية كاملة بدون حواف شفافة ليقصها الهاتف بشكل مثالي -->
+  <rect x="0" y="0" width="512" height="512" fill="url(#bgGrad)"/>
 
-  <!-- حامل المصحف الخشبي (الرحل) -->
-  <path d="M32 95 L56 77 L72 77 L96 95" fill="none" stroke="#C59B5F" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M44 103 L64 86 L84 103" fill="none" stroke="#9E763E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- مجموعة المصحف مصغرة وموضوعة في منطقة الأمان بالمنتصف -->
+  <g transform="translate(86, 86) scale(2.65)">
+    <!-- حامل المصحف الخشبي (الرحل) -->
+    <path d="M32 95 L56 77 L72 77 L96 95" fill="none" stroke="#C59B5F" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M44 103 L64 86 L84 103" fill="none" stroke="#9E763E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- غلاف المصحف الخارجي -->
-  <path d="M22 43 C22 39, 26 37, 30 37 L60 43 L64 47 L68 43 L98 37 C102 37, 106 39, 106 43 L106 81 C106 85, 102 87, 98 87 L68 81 L64 85 L60 81 L30 87 C26 87, 22 85, 22 81 Z" fill="#1F4E3D" stroke="#D4AF37" stroke-width="1.8"/>
+    <!-- غلاف المصحف الخارجي -->
+    <path d="M22 43 C22 39, 26 37, 30 37 L60 43 L64 47 L68 43 L98 37 C102 37, 106 39, 106 43 L106 81 C106 85, 102 87, 98 87 L68 81 L64 85 L60 81 L30 87 C26 87, 22 85, 22 81 Z" fill="#1F4E3D" stroke="#D4AF37" stroke-width="1.8"/>
 
-  <!-- صفحات المصحف المفتوحة -->
-  <path d="M27 42 L61 47 L61 79 L27 82 Z" fill="#FFFDF7" stroke="#D4AF37" stroke-width="1.2"/>
-  <path d="M101 42 L67 47 L67 79 L101 82 Z" fill="#FFFDF7" stroke="#D4AF37" stroke-width="1.2"/>
-  
-  <!-- خط المنتصف بين الصفحتين -->
-  <line x1="64" y1="46" x2="64" y2="82" stroke="#B89225" stroke-width="2"/>
+    <!-- صفحات المصحف المفتوحة -->
+    <path d="M27 42 L61 47 L61 79 L27 82 Z" fill="#FFFDF7" stroke="#D4AF37" stroke-width="1.2"/>
+    <path d="M101 42 L67 47 L67 79 L101 82 Z" fill="#FFFDF7" stroke="#D4AF37" stroke-width="1.2"/>
+    
+    <!-- خط المنتصف بين الصفحتين -->
+    <line x1="64" y1="46" x2="64" y2="82" stroke="#B89225" stroke-width="2"/>
 
-  <!-- سطور النص مع تلوين أحكام التجويد -->
-  <!-- الصفحة اليمنى -->
-  <line x1="73" y1="53" x2="94" y2="51" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
-  <line x1="87" y1="53" x2="92" y2="52.5" stroke="#D32F2F" stroke-width="2.5" stroke-linecap="round"/>
-  
-  <line x1="73" y1="60" x2="94" y2="58" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
-  <line x1="76" y1="59.7" x2="81" y2="59.3" stroke="#1976D2" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- سطور النص مع تلوين أحكام التجويد -->
+    <!-- الصفحة اليمنى -->
+    <line x1="73" y1="53" x2="94" y2="51" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
+    <line x1="87" y1="53" x2="92" y2="52.5" stroke="#D32F2F" stroke-width="2.5" stroke-linecap="round"/>
+    
+    <line x1="73" y1="60" x2="94" y2="58" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
+    <line x1="76" y1="59.7" x2="81" y2="59.3" stroke="#1976D2" stroke-width="2.5" stroke-linecap="round"/>
 
-  <line x1="73" y1="67" x2="94" y2="65" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
-  <line x1="81" y1="66.2" x2="86" y2="65.8" stroke="#2E7D32" stroke-width="2.5" stroke-linecap="round"/>
+    <line x1="73" y1="67" x2="94" y2="65" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
+    <line x1="81" y1="66.2" x2="86" y2="65.8" stroke="#2E7D32" stroke-width="2.5" stroke-linecap="round"/>
 
-  <line x1="73" y1="74" x2="89" y2="72.5" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
+    <line x1="73" y1="74" x2="89" y2="72.5" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
 
-  <!-- الصفحة اليسرى -->
-  <line x1="34" y1="51" x2="55" y2="53" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
-  <line x1="38" y1="51.4" x2="43" y2="51.8" stroke="#D32F2F" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- الصفحة اليسرى -->
+    <line x1="34" y1="51" x2="55" y2="53" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
+    <line x1="38" y1="51.4" x2="43" y2="51.8" stroke="#D32F2F" stroke-width="2.5" stroke-linecap="round"/>
 
-  <line x1="34" y1="58" x2="55" y2="60" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
-  <line x1="46" y1="59.2" x2="51" y2="59.6" stroke="#1976D2" stroke-width="2.5" stroke-linecap="round"/>
+    <line x1="34" y1="58" x2="55" y2="60" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
+    <line x1="46" y1="59.2" x2="51" y2="59.6" stroke="#1976D2" stroke-width="2.5" stroke-linecap="round"/>
 
-  <line x1="34" y1="65" x2="55" y2="67" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
-  
-  <line x1="39" y1="72.5" x2="55" y2="74" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
-  <line x1="43" y1="72.8" x2="47" y2="73.2" stroke="#D32F2F" stroke-width="2.5" stroke-linecap="round"/>
+    <line x1="34" y1="65" x2="55" y2="67" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
+    
+    <line x1="39" y1="72.5" x2="55" y2="74" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
+    <line x1="43" y1="72.8" x2="47" y2="73.2" stroke="#D32F2F" stroke-width="2.5" stroke-linecap="round"/>
 
-  <!-- علامة المد القرآني (~) الذهبية في الأعلى -->
-  <path d="M54 26 Q59 21, 64 26 T74 26" fill="none" stroke="#E5C158" stroke-width="3.5" stroke-linecap="round"/>
+    <!-- علامة المد القرآني (~) الذهبية في الأعلى -->
+    <path d="M54 26 Q59 21, 64 26 T74 26" fill="none" stroke="#E5C158" stroke-width="3.5" stroke-linecap="round"/>
+  </g>
 </svg>
