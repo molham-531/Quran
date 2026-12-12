@@ -592,6 +592,8 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
 .auth-input-wrap input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
 .password-toggle { display: grid; place-items: center; padding: 3px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
 .auth-submit { height: 44px; gap: 8px; margin-top: 3px; }
+.auth-verification-actions { display: grid; gap: 8px; margin-top: 14px; }
+.auth-verification-actions .button-secondary { font-size: 10px; }
 .auth-error, .auth-notice { padding: 9px 10px; border-radius: 9px; font-size: 10px; line-height: 1.7; }
 .auth-error { border: 1px solid color-mix(in srgb, #c64d4d 25%, var(--line)); background: color-mix(in srgb, #c64d4d 8%, var(--surface)); color: #bb3434; }
 .auth-notice { border: 1px solid color-mix(in srgb, var(--green) 25%, var(--line)); background: var(--green-pale); color: var(--green-deep); }
