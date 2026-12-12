@@ -112,7 +112,7 @@ const mp3QuranReciterSearch: Record<string, string> = {
 }
 const mp3QuranRecitationCache: Record<string, string> = { 'ar.husary': 'mahmoud-husary/r1' }
 type AyahTiming = [number, number, number]
-type RangeTrack = { audioUrl: string; ayahs: AyahTiming[] }
+export type RangeTrack = { audioUrl: string; ayahs: AyahTiming[] }
 type AyahRangeSegment = { audioUrl: string; startMs: number; endMs: number; ayahs: AyahTiming[] }
 const rangeTrackCache = new Map<string, Promise<RangeTrack>>()
 
@@ -174,7 +174,13 @@ async function getRangeTrack(surahNumber: number, edition: string): Promise<Rang
   return track
 }
 
-export async function fetchAyahRangeSegment(surahNumber: number, fromAyah: number, toAyah: number, edition: string): Promise<AyahRangeSegment> {
+export function primeRangeTrack(surahNumber: number, edition: string, track: RangeTrack) {
+  const key = `${edition}:${surahNumber}`
+  rangeTrackCache.set(key, Promise.resolve(track))
+  try { localStorage.setItem(`ward:range-track:${edition}:${surahNumber}`, JSON.stringify(track)) } catch { /* Cloud metadata still supports playback. */ }
+}
+
+export function fetchAyahRangeTrack(surahNumber: number, edition: string) {
   const key = `${edition}:${surahNumber}`
   let trackRequest = rangeTrackCache.get(key)
   if (!trackRequest) {
@@ -182,7 +188,11 @@ export async function fetchAyahRangeSegment(surahNumber: number, fromAyah: numbe
     rangeTrackCache.set(key, trackRequest)
     void trackRequest.catch(() => rangeTrackCache.delete(key))
   }
-  const track = await trackRequest
+  return trackRequest
+}
+
+export async function fetchAyahRangeSegment(surahNumber: number, fromAyah: number, toAyah: number, edition: string): Promise<AyahRangeSegment> {
+  const track = await fetchAyahRangeTrack(surahNumber, edition)
   const first = track.ayahs.find(([ayah]) => ayah === fromAyah)
   const last = track.ayahs.find(([ayah]) => ayah === toAyah)
   if (!first || !last || last[2] <= first[1]) throw new Error('توقيت هذا المدى غير متوفر')

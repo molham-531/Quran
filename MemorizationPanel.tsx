@@ -1,5 +1,6 @@
-import { BookOpen, Check, CircleHelp, Download, Eye, EyeOff, Headphones, Mic, MicOff, Repeat2, Sparkles } from 'lucide-react'
+import { BookOpen, Check, CircleHelp, Cloud, Download, Eye, EyeOff, Headphones, Mic, MicOff, Repeat2, Sparkles } from 'lucide-react'
 import type { ViewMode } from './types'
+import type { AccountAudioState } from './firebase'
 
 type Props = {
   mode: ViewMode
@@ -14,7 +15,7 @@ type Props = {
   onReciter: (value: string) => void
   playing: boolean
   preparing: boolean
-  offlineAudioSaved: boolean
+  audioAccountState: AccountAudioState
   savingAudio: boolean
   onDownloadAudio: () => void
   offlinePackProgress: { done: number; total: number } | null
@@ -26,9 +27,11 @@ type Props = {
   onMask: (value: 'all' | 'first' | 'random') => void
   listening: boolean
   onListen: () => void
+  onListenOnline: () => void
   transcript: string
   spokenWords: { text: string; correct: boolean }[]
   speechError: string
+  speechRemoteAvailable: boolean
 }
 
 export const reciters = [
@@ -74,13 +77,13 @@ export default function MemorizationPanel(props: Props) {
           </button>
           <button className="button-secondary full-width" onClick={props.onPlaySurah}><Headphones size={15} /> استمع للسورة كاملة</button>
           <button className="button-secondary full-width offline-save-button" onClick={props.onDownloadAudio} disabled={props.savingAudio}>
-            {props.savingAudio ? <><Download size={15} className="spin" /> جارٍ حفظ الصوت على الجهاز…</> : props.offlineAudioSaved ? <><Check size={15} /> صوت السورة محفوظ دون إنترنت</> : <><Download size={15} /> حفظ صوت السورة دون إنترنت</>}
+            {props.savingAudio ? <><Download size={15} className="spin" /> جارٍ حفظ الصوت في حسابك…</> : props.audioAccountState === 'device' ? <><Check size={15} /> الصوت محفوظ في الحساب وهذا الجهاز</> : props.audioAccountState === 'cloud' ? <><Cloud size={15} /> الصوت محفوظ في الحساب · نزّله لهذا الجهاز</> : <><Download size={15} /> حفظ صوت السورة في الحساب</>}
           </button>
           <button className="button-secondary full-width offline-save-button" onClick={props.onDownloadFullQuran}>
-            {props.offlinePackProgress ? <><Download size={15} /> إيقاف تنزيل المصحف ({props.offlinePackProgress.done}/{props.offlinePackProgress.total})</> : <><Download size={15} /> حفظ المصحف كاملاً لهذا القارئ</>}
+            {props.offlinePackProgress ? <><Download size={15} /> إيقاف الحفظ ({props.offlinePackProgress.done}/{props.offlinePackProgress.total})</> : <><Download size={15} /> حفظ المصحف في حسابك لهذا القارئ</>}
           </button>
         </div>
-        <p className="offline-audio-note">احفظ السورة أو المصحف أثناء توفر الاتصال؛ التنزيل قابل للاستئناف وقد يحتاج مساحة كبيرة. بعد الحفظ تعمل التلاوة من ذاكرة الجهاز دون مصدر صوت خارجي.</p>
+        <p className="offline-audio-note">تُحفظ نسخة واحدة في مساحة حسابك، وتُحمّل على كل جهاز عند طلب الاستماع دون إنترنت. المصحف كاملًا يحتاج مساحة كبيرة.</p>
       </div>}
 
       {props.mode === 'selftest' && <div className="practice-content">
@@ -98,6 +101,7 @@ export default function MemorizationPanel(props: Props) {
         <button className={`button-primary full-width listen-button ${props.listening ? 'listening' : ''}`} onClick={props.onListen}>{props.listening ? <><MicOff size={16} /> إيقاف التسميع</> : <><Mic size={16} /> ابدأ التسميع الصوتي</>}</button>
         {(props.transcript || props.listening) && <div className="transcript-box" aria-live="polite"><span>ما التقطه المتصفح</span><p className="recognized-words">{props.spokenWords.length ? props.spokenWords.map((word, index) => <span key={`${index}-${word.text}`} className={word.correct ? 'recognized-correct' : 'recognized-wrong'}>{word.text} </span>) : props.transcript || 'جارٍ التقاط تلاوتك…'}</p></div>}
         {props.speechError && <div className="speech-note">{props.speechError}</div>}
+        {props.speechRemoteAvailable && !props.listening && <button className="button-secondary full-width speech-online-button" onClick={props.onListenOnline}>أوافق على إرسال الصوت للتعرف عبر الإنترنت</button>}
         <div className="speech-note">يعتمد التعرف الصوتي على دعم المتصفح للغة العربية.</div>
       </div>}
 

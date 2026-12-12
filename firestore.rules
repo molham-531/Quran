@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verifiedOwner(userId) {
+      return request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    match /users/{userId}/app/{documentId} {
+      allow read, write: if verifiedOwner(userId) && documentId == 'progress';
+    }
+
+    match /users/{userId}/audioTracks/{trackId} {
+      allow read, write: if verifiedOwner(userId);
+    }
+  }
+}

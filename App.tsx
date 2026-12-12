@@ -1,22 +1,22 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent as ReactTouchEvent } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type TouchEvent as ReactTouchEvent } from 'react'
 import {
   ArrowDown, ArrowLeft, ArrowRight, Bookmark, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight,
-  CircleHelp, Clock3, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, Maximize2,
+  CircleHelp, Clock3, Cloud, CloudOff, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, LogOut, Maximize2,
   Moon, Palette, Search, Sun, X,
 } from 'lucide-react'
-import { fetchAyahRangeSegment, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, searchQuran, surahAudioUrl } from './api'
+import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, primeRangeTrack, searchQuran } from './api'
 import type { Ayah, BrowseMode, SurahMeta, TajweedRule, ViewMode } from './types'
+import { getAccountAudioState, getAccountAudioUrl, loadAccountAudioTrack, saveAccountAudioTrack, saveAudioForAccount, saveUserProgress, type SavedProgress } from './firebase'
 import { fallbackSurahs, sampleAyahs, tajweedRules } from './data'
 import { normalizeArabic, tajweedWords } from './tajweed'
 import AyahText from './AyahText'
 import TajweedBar from './TajweedBar'
 import MemorizationPanel, { reciters } from './MemorizationPanel'
 import PwaInstallButton from './PwaInstallButton'
-import { hasOfflineAudio, saveAudioOffline } from './offlineAudio'
 
 type SearchMatch = Ayah & { surah: SurahMeta }
 type SavedAyah = { surah: number; ayah: number }
-type SavedState = { ayahs: SavedAyah[]; lastRead?: { browseMode: BrowseMode; browseId: number; surah: number; ayah: number } }
+type SavedState = SavedProgress
 type CachedContent = { browseMode: BrowseMode; browseId: number; ayahs: Ayah[] }
 type SpeechMarks = Record<number, { correct: number[]; wrong: number[] }>
 type SpokenWord = { text: string; correct: boolean }
@@ -55,13 +55,6 @@ function normalizeRecitationVariants(value: string) {
     normalizeRecitationWord(normalizedDaggerAlif.replace(/\u0670/gu, '')),
   ]
   return [...new Set(variants.filter(Boolean))]
-}
-
-function readStorage<T>(key: string, fallback: T): T {
-  try {
-    const value = localStorage.getItem(key)
-    return value ? { ...fallback, ...JSON.parse(value) } : fallback
-  } catch { return fallback }
 }
 
 function arabicNumber(value: number) {
@@ -126,8 +119,10 @@ function compareRecitation(targetAyahs: Ayah[], transcript: string) {
   return { marks, spokenWords }
 }
 
-export default function App() {
-  const savedInitial = useMemo(() => readStorage<SavedState>('ward:progress', { ayahs: [] }), [])
+type AppProps = { uid: string; userLabel: string; initialProgress: SavedProgress; progressError: boolean; onSignOut: () => void }
+
+export default function App({ uid, userLabel, initialProgress, progressError, onSignOut }: AppProps) {
+  const savedInitial = initialProgress
   const lastRead = savedInitial.lastRead
   const [surahs, setSurahs] = useState<SurahMeta[]>(fallbackSurahs)
   const [browseMode, setBrowseMode] = useState<BrowseMode>(lastRead?.browseMode ?? 'surah')
@@ -161,7 +156,8 @@ export default function App() {
   const [reciter, setReciter] = useState('ar.husary')
   const [playing, setPlaying] = useState(false)
   const [preparingAudio, setPreparingAudio] = useState(false)
-  const [offlineAudioSaved, setOfflineAudioSaved] = useState(false)
+  const [audioAccountState, setAudioAccountState] = useState<'device' | 'cloud' | 'none'>('none')
+  const [cloudSyncState, setCloudSyncState] = useState<'saved' | 'syncing' | 'offline'>(progressError ? 'offline' : 'saved')
   const [savingAudio, setSavingAudio] = useState(false)
   const [offlinePackProgress, setOfflinePackProgress] = useState<{ done: number; total: number } | null>(null)
   const [listenPromptAyah, setListenPromptAyah] = useState<Ayah | null>(null)
@@ -173,6 +169,7 @@ export default function App() {
   const [listening, setListening] = useState(false)
   const [transcript, setTranscript] = useState('')
   const [speechError, setSpeechError] = useState('')
+  const [speechRemoteAvailable, setSpeechRemoteAvailable] = useState(false)
   const [speechMarks, setSpeechMarks] = useState<SpeechMarks>({})
   const [spokenWords, setSpokenWords] = useState<SpokenWord[]>([])
   const [toast, setToast] = useState('')
@@ -203,6 +200,19 @@ export default function App() {
     setToast(message)
     window.setTimeout(() => setToast(''), 2600)
   }, [])
+
+  const getAccountTrack = useCallback(async (surah: number, edition: string) => {
+    const savedTrack = await loadAccountAudioTrack(uid, edition, surah)
+    if (savedTrack) primeRangeTrack(surah, edition, savedTrack)
+    const track = await fetchAyahRangeTrack(surah, edition)
+    if (!savedTrack) void saveAccountAudioTrack(uid, edition, surah, track).catch(() => undefined)
+    return track
+  }, [uid])
+
+  const getAccountSegment = useCallback(async (surah: number, from: number, to: number, edition: string) => {
+    await getAccountTrack(surah, edition)
+    return fetchAyahRangeSegment(surah, from, to, edition)
+  }, [getAccountTrack])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -262,10 +272,10 @@ export default function App() {
 
   useEffect(() => {
     let current = true
-    setOfflineAudioSaved(false)
-    void hasOfflineAudio(surahNumber, reciter).then((saved) => { if (current) setOfflineAudioSaved(saved) })
+    setAudioAccountState('none')
+    void getAccountAudioState(uid, surahNumber, reciter).then((state) => { if (current) setAudioAccountState(state) })
     return () => { current = false }
-  }, [surahNumber, reciter])
+  }, [uid, surahNumber, reciter])
 
   useEffect(() => {
     localStorage.setItem('ward:theme', theme)
@@ -277,8 +287,13 @@ export default function App() {
       ayahs: savedAyahs,
       lastRead: { browseMode, browseId, surah: surahNumber, ayah: selectedAyah },
     }
-    localStorage.setItem('ward:progress', JSON.stringify(saved))
-  }, [savedAyahs, browseMode, browseId, surahNumber, selectedAyah])
+    try { localStorage.setItem(`ward:progress:${uid}`, JSON.stringify(saved)) } catch { /* The cloud copy remains authoritative. */ }
+    setCloudSyncState('syncing')
+    const timer = window.setTimeout(() => {
+      void saveUserProgress(uid, saved).then(() => setCloudSyncState('saved')).catch(() => setCloudSyncState('offline'))
+    }, 650)
+    return () => window.clearTimeout(timer)
+  }, [uid, savedAyahs, browseMode, browseId, surahNumber, selectedAyah])
 
   useEffect(() => {
     const onPointer = (event: PointerEvent) => {
@@ -308,10 +323,6 @@ export default function App() {
       const surah = ayah.surah?.number ?? surahNumber
       setSelectedAyah((value) => value === localNumber ? value : localNumber)
       setSurahNumber((value) => value === surah ? value : surah)
-      localStorage.setItem('ward:progress', JSON.stringify({
-        ayahs: savedAyahs,
-        lastRead: { browseMode, browseId, surah, ayah: localNumber },
-      } satisfies SavedState))
     }, { root: isFocusMode ? target : null, rootMargin: '-16% 0px -69% 0px', threshold: 0 })
     target.querySelectorAll<HTMLElement>('[data-ayah-global]').forEach((node) => observer.observe(node))
     return () => observer.disconnect()
@@ -393,10 +404,6 @@ export default function App() {
     const surah = ayah.surah?.number ?? surahNumber
     setSelectedAyah(ayah.numberInSurah)
     setSurahNumber(surah)
-    localStorage.setItem('ward:progress', JSON.stringify({
-      ayahs: savedAyahs,
-      lastRead: { browseMode, browseId, surah, ayah: ayah.numberInSurah },
-    } satisfies SavedState))
   }, [browseMode, browseId, savedAyahs, surahNumber])
 
   const openAyah = useCallback(async (ayah: Ayah) => {
@@ -479,7 +486,7 @@ export default function App() {
   const startTimedRangePlayback = useCallback((surah: number, fromAyah: number, toAyah: number, edition: string, items: Ayah[], repeats: number) => {
     stopPlayback()
     const run = ++playbackRun.current
-    const audio = new Audio(edition === 'ar.husary' ? surahAudioUrl(surah, edition) : undefined)
+    const audio = new Audio()
     audio.preload = 'auto'
     audioRef.current = audio
     setPreparingAudio(true)
@@ -545,17 +552,18 @@ export default function App() {
     }
     audio.onerror = () => fail('الصوت غير متاح. احفظ السورة على الجهاز أولاً إذا كان Knox يحجب مصدرها.')
 
-    if (edition === 'ar.husary') audio.load()
-    void fetchAyahRangeSegment(surah, fromAyah, toAyah, edition).then((data) => {
+    void getAccountSegment(surah, fromAyah, toAyah, edition).then(async (data) => {
       if (run !== playbackRun.current) return
       segment = data
-      if (edition !== 'ar.husary') { audio.src = data.audioUrl; audio.load() }
+      audio.src = (await getAccountAudioUrl(uid, surah, edition)) ?? data.audioUrl
+      if (run !== playbackRun.current) return
+      audio.load()
       if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) { metadataReady = true; startAtRange() }
     }).catch(() => {
       if (run !== playbackRun.current) return
       fail('تعذّر تحميل توقيت القراءة. اتصل مرة واحدة واحفظ صوت السورة للاستماع دون إنترنت.')
     })
-  }, [showToast, stopPlayback])
+  }, [getAccountSegment, showToast, stopPlayback, uid])
 
   const playRange = () => {
     const selected = ayahs.filter((ayah) => {
@@ -578,12 +586,16 @@ export default function App() {
     if (savingAudio) return
     setSavingAudio(true)
     try {
-      const track = await fetchAyahRangeSegment(surahNumber, 1, maxAyah, reciter)
-      await saveAudioOffline(track.audioUrl, surahNumber, reciter)
-      setOfflineAudioSaved(true)
-      showToast(`حُفظ صوت سورة ${currentSurah?.name} على الجهاز.`)
-    } catch {
-      showToast('تعذّر حفظ السورة. تأكد من الاتصال والمساحة المتاحة، ثم أعد المحاولة خارج Knox إذا كان يحجب الصوت.')
+      const track = await getAccountTrack(surahNumber, reciter)
+      const result = await saveAudioForAccount(uid, track.audioUrl, surahNumber, reciter)
+      await saveAccountAudioTrack(uid, reciter, surahNumber, track)
+      setAudioAccountState('device')
+      showToast(result === 'uploaded' ? `حُفظ صوت سورة ${currentSurah?.name} في حسابك وعلى هذا الجهاز.` : `نُزّل صوت سورة ${currentSurah?.name} من حسابك إلى هذا الجهاز.`)
+    } catch (error) {
+      const code = (error as { code?: string })?.code
+      showToast(code === 'storage/unauthorized' || code === 'storage/bucket-not-found'
+        ? 'فعّل Firebase Storage واضبط قواعده؛ تخزين الصوت السحابي يحتاج خطة Blaze.'
+        : 'تعذّر حفظ الصوت في الحساب. تحقق من اتصال Firebase ومصدر الصوت، ثم أعد المحاولة.')
     } finally { setSavingAudio(false) }
   }
 
@@ -591,7 +603,7 @@ export default function App() {
     if (offlinePackProgress) {
       offlinePackRun.current += 1
       setOfflinePackProgress(null)
-      showToast('أُوقف التنزيل. السور التي اكتمل تنزيلها محفوظة على الجهاز.')
+      showToast('أُوقف التنزيل. السور المكتملة محفوظة في الحساب.')
       return
     }
     const run = ++offlinePackRun.current
@@ -601,10 +613,11 @@ export default function App() {
     for (const surah of allSurahs) {
       if (run !== offlinePackRun.current) return
       try {
-        const alreadySaved = await hasOfflineAudio(surah.number, reciter)
-        if (!alreadySaved) {
-          const track = await fetchAyahRangeSegment(surah.number, 1, surah.numberOfAyahs, reciter)
-          await saveAudioOffline(track.audioUrl, surah.number, reciter)
+        const audioState = await getAccountAudioState(uid, surah.number, reciter)
+        if (audioState !== 'device') {
+          const track = await getAccountTrack(surah.number, reciter)
+          await saveAudioForAccount(uid, track.audioUrl, surah.number, reciter)
+          await saveAccountAudioTrack(uid, reciter, surah.number, track)
         }
         done += 1
         setOfflinePackProgress({ done, total: allSurahs.length })
@@ -616,8 +629,8 @@ export default function App() {
     }
     if (run === offlinePackRun.current) {
       setOfflinePackProgress(null)
-      setOfflineAudioSaved(true)
-      showToast(`اكتمل حفظ القرآن كاملاً بصوت ${reciters.find((item) => item.value === reciter)?.label ?? 'القارئ'}.`)
+      setAudioAccountState('device')
+      showToast(`حُفظ المصحف في حسابك بصوت ${reciters.find((item) => item.value === reciter)?.label ?? 'القارئ'}.`)
     }
   }
 
@@ -644,9 +657,10 @@ export default function App() {
       setPlaying(false)
       showToast('الصوت غير متاح أو غير محفوظ على الجهاز. احفظ السورة أولاً أثناء توفر الاتصال.')
     }
-    void fetchAyahRangeSegment(surahNumber, 1, maxAyah, reciter).then((track) => {
+    void getAccountSegment(surahNumber, 1, maxAyah, reciter).then(async (track) => {
       if (run !== playbackRun.current) return
-      audio.src = track.audioUrl
+      audio.src = (await getAccountAudioUrl(uid, surahNumber, reciter)) ?? track.audioUrl
+      if (run !== playbackRun.current) return
       audio.load()
       void audio.play().catch(() => {
         if (run !== playbackRun.current) return
@@ -707,13 +721,13 @@ export default function App() {
     }, 1500)
   }
 
-  const startListening = () => {
+  const startListening = async (useOnline = false) => {
     if (listening) {
       speechRef.current?.stop?.()
       setListening(false)
       return
     }
-    const speechWindow = window as Window & { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any }
+    const speechWindow = window as Window & { SpeechRecognition?: any; webkitSpeechRecognition?: any }
     const SpeechRecognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
     if (!SpeechRecognition) {
       setSpeechError('التعرّف الصوتي غير متاح في هذا المتصفح. جرّب Chrome على سطح المكتب أو Android.')
@@ -732,13 +746,35 @@ export default function App() {
       return
     }
     const recognition = new SpeechRecognition()
-    if (!('processLocally' in recognition)) {
-      setSpeechError('هذا المتصفح لا يدعم التسميع المحلي. استخدم متصفحاً يدعم حزمة التعرف العربية على الجهاز؛ لم أرسل صوتك إلى خدمة خارجية.')
-      return
+    const hasLocalControl = 'processLocally' in recognition
+    if (!useOnline) {
+      if (!hasLocalControl) {
+        setSpeechRemoteAvailable(true)
+        setSpeechError('متصفح Knox على الهاتف لا يوفّر التعرف العربي المحلي. يمكنك اختيار البديل عبر الإنترنت؛ عند اختياره قد يرسل مزوّد المتصفح صوتك للتعرّف، ولن يعمل إذا حجب Knox الخدمة.')
+        return
+      }
+      if (typeof SpeechRecognition.available === 'function' && typeof SpeechRecognition.install === 'function') {
+        try {
+          let availability = await SpeechRecognition.available({ langs: ['ar-EG'], processLocally: true })
+          if (availability === 'downloadable' || availability === 'downloading') {
+            setSpeechError('جارٍ تنزيل حزمة التعرف العربية على هذا الجهاز لأول مرة…')
+            const installed = await SpeechRecognition.install({ langs: ['ar-EG'], processLocally: true })
+            if (!installed) throw new Error('arabic-pack-install-failed')
+            availability = await SpeechRecognition.available({ langs: ['ar-EG'], processLocally: true })
+          }
+          if (availability !== 'available') throw new Error('arabic-pack-unavailable')
+        } catch {
+          setSpeechRemoteAvailable(true)
+          setSpeechError('حزمة العربية المحلية غير مدعومة أو لم تُثبّت في هذا المتصفح. يمكنك اختيار البديل عبر الإنترنت؛ عند اختياره قد يرسل مزوّد المتصفح صوتك للتعرّف.')
+          return
+        }
+      }
+    }
+    if (hasLocalControl) {
+      recognition.processLocally = !useOnline
     }
     speechRef.current = recognition
     recognition.lang = 'ar-EG'
-    recognition.processLocally = true
     recognition.continuous = true
     recognition.interimResults = true
     recognition.maxAlternatives = 3
@@ -767,17 +803,18 @@ export default function App() {
     recognition.onerror = (event: { error?: string }) => {
       const messages: Record<string, string> = {
         'not-allowed': 'اسمح للمتصفح بالوصول إلى الميكروفون، أو تحقق من سياسة Knox على الجهاز.',
-        'service-not-allowed': 'حزمة التعرف العربية المحلية غير مثبتة أو محجوبة. ثبّتها مرة واحدة من إعدادات المتصفح أثناء توفر الاتصال.',
-        'language-not-supported': 'هذا المتصفح لا يملك حزمة عربية للتعرف الصوتي المحلي.',
-        network: 'خدمة التعرف الصوتي تحتاج اتصالاً بالإنترنت، ويبدو أن الشبكة أو Knox تحجبها.',
+        'service-not-allowed': 'تعذر تشغيل خدمة التعرف. تحقق من حزمة العربية أو من اتصال الشبكة وسياسة Knox.',
+        'language-not-supported': 'هذه النسخة من المتصفح لا تدعم التعرف العربي المحلي. جرّب البديل عبر الإنترنت إن كانت الشبكة تسمح.',
+        network: 'خدمة التعرف عبر الإنترنت محجوبة أو غير متصلة؛ استخدم التعرف المحلي إن كان متاحاً.',
         'audio-capture': 'لم يتم العثور على ميكروفون متاح لهذا المتصفح.',
         'no-speech': 'لم يلتقط المتصفح صوتاً. قرّب الجهاز وتحدث بوضوح ثم حاول مجدداً.',
       }
       setSpeechError(messages[event.error ?? ''] ?? 'توقف التعرف الصوتي. تحقق من الميكروفون وحاول مرة أخرى.')
+      if (['service-not-allowed', 'language-not-supported', 'network'].includes(event.error ?? '')) setSpeechRemoteAvailable(true)
       setListening(false)
     }
     recognition.onend = () => setListening(false)
-    try { recognition.start(); setListening(true) } catch { setSpeechError('تعذّر تشغيل الميكروفون. حاول مرة أخرى.') }
+    try { recognition.start(); setListening(true); setSpeechError(useOnline ? 'التعرف عبر الإنترنت مفعّل لهذا التسميع.' : '') } catch { setSpeechError('تعذّر تشغيل الميكروفون. حاول مرة أخرى.') }
   }
 
   const changePracticeRange = (start: number, end: number) => {
@@ -857,6 +894,8 @@ export default function App() {
             <button className="icon-button theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-label={theme === 'light' ? 'تفعيل الوضع الداكن' : 'تفعيل الوضع الفاتح'}>{theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}</button>
             <PwaInstallButton />
             <button className="icon-button" onClick={toggleFocusMode} aria-label="وضع القراءة المركزة"><Maximize2 size={17} /></button>
+            <div className={`account-sync ${cloudSyncState}`} title={cloudSyncState === 'saved' ? 'الحفظ متزامن مع حسابك' : cloudSyncState === 'syncing' ? 'جارٍ مزامنة الحفظ' : 'الحفظ على الجهاز؛ تعذرت المزامنة مؤقتًا'}>{cloudSyncState === 'offline' ? <CloudOff size={14} /> : <Cloud size={14} />}</div>
+            <button className="icon-button account-signout" onClick={onSignOut} title={`تسجيل الخروج من ${userLabel}`} aria-label="تسجيل الخروج"><LogOut size={16} /><span>{userLabel}</span></button>
           </div>
         </header>
         <div className="breadcrumb-bar">
@@ -900,10 +939,10 @@ export default function App() {
             mode={viewMode} onMode={setViewMode} start={rangeStart} end={rangeEnd} max={maxAyah}
             onRange={changePracticeRange}
             repeat={repeatCount} onRepeat={setRepeatCount} reciter={reciter} onReciter={setReciter}
-            playing={playing} preparing={preparingAudio} offlineAudioSaved={offlineAudioSaved} savingAudio={savingAudio} onDownloadAudio={() => void downloadCurrentSurahAudio()}
+            playing={playing} preparing={preparingAudio} audioAccountState={audioAccountState} savingAudio={savingAudio} onDownloadAudio={() => void downloadCurrentSurahAudio()}
             offlinePackProgress={offlinePackProgress} onDownloadFullQuran={() => void downloadFullQuranAudio()}
             onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
-            listening={listening} onListen={startListening} transcript={transcript} spokenWords={spokenWords} speechError={speechError}
+            listening={listening} onListen={() => void startListening()} onListenOnline={() => void startListening(true)} transcript={transcript} spokenWords={spokenWords} speechError={speechError} speechRemoteAvailable={speechRemoteAvailable}
           />
 
           <div className="aside-footer"><span>﴿</span> اللهم اجعل القرآن ربيع قلوبنا <span>﴾</span></div>

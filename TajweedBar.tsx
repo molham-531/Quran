@@ -48,7 +48,7 @@ const colorGroups: ColorGroup[] = [
     id: 'idgham', title: 'إدغام · بغُنّة أو بلا',
     description: 'إدخال حرف ساكن في متحرك بعده: بغُنّة حركتين مع «ينمو»، وبلا غُنّة مع اللام والراء.', example: 'مَن يَعْمَل · مِن رَّبِّهِم',
     ids: ['idgham-shafawi', 'idgham-ghunnah', 'idgham-no-ghunnah', 'idgham-mutajanisayn', 'idgham-mutaqaribayn'],
-    color: 'linear-gradient(90deg,var(--rule-idgham-shafawi),var(--rule-idgham-ghunnah),var(--rule-idgham-no-ghunnah),var(--rule-idgham-mutajanisayn),var(--rule-idgham-mutaqaribayn))', infoRuleId: 'idgham-ghunnah', supported: true,
+    color: 'var(--rule-idgham-ghunnah)', infoRuleId: 'idgham-ghunnah', supported: true,
   },
   {
     id: 'iqlab', title: 'إقلاب',
