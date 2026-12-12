@@ -142,6 +142,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [isFocusMode, setIsFocusMode] = useState(false)
   const [floatingVisible, setFloatingVisible] = useState(true)
   const [focusKeyOpen, setFocusKeyOpen] = useState(false)
+  const [practiceDrawerOpen, setPracticeDrawerOpen] = useState(false)
   const [fontScale, setFontScale] = useState(1)
   const [searchTerm, setSearchTerm] = useState('')
   const [searchResults, setSearchResults] = useState<SearchMatch[]>([])
@@ -300,7 +301,12 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       if (event.clientY < 76) setFloatingVisible(true)
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && isFocusMode && !document.fullscreenElement) setIsFocusMode(false)
+      if (event.key !== 'Escape') return
+      if (practiceDrawerOpen) {
+        setPracticeDrawerOpen(false)
+        return
+      }
+      if (isFocusMode && !document.fullscreenElement) setIsFocusMode(false)
     }
     window.addEventListener('pointermove', onPointer)
     window.addEventListener('keydown', onKey)
@@ -308,7 +314,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       window.removeEventListener('pointermove', onPointer)
       window.removeEventListener('keydown', onKey)
     }
-  }, [isFocusMode])
+  }, [isFocusMode, practiceDrawerOpen])
 
   useEffect(() => {
     const target = rootRef.current
@@ -872,7 +878,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
           </div>
           <nav className="main-nav" aria-label="التنقل الرئيسي">
             <button className="nav-item active"><BookOpen size={16} /> المصحف</button>
-            <button className="nav-item" onClick={() => setViewMode('memorize')}><Layers3 size={16} /> الحفظ والتسميع</button>
+            <button className="nav-item" onClick={() => { setViewMode('memorize'); setPracticeDrawerOpen(true) }}><Layers3 size={16} /> الحفظ والتسميع</button>
             <button className="nav-item" onClick={() => document.getElementById('progress-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Heart size={16} /> إنجازي</button>
           </nav>
           <div className="top-actions">
@@ -934,16 +940,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
             </div>
             <div className="surah-summary"><div className="surah-summary-icon">۞</div><div><strong>{currentSurah?.name}</strong><span>{currentSurah?.revelationType === 'Medinan' ? 'مدنية' : 'مكية'} · {arabicNumber(maxAyah)} آية</span></div><button title="السورة السابقة" onClick={() => chooseSurah(Math.max(1, surahNumber - 1))}><ChevronRight size={15} /></button><button title="السورة التالية" onClick={() => chooseSurah(Math.min(114, surahNumber + 1))}><ChevronLeft size={15} /></button></div>
           </section>
-
-          <MemorizationPanel
-            mode={viewMode} onMode={setViewMode} start={rangeStart} end={rangeEnd} max={maxAyah}
-            onRange={changePracticeRange}
-            repeat={repeatCount} onRepeat={setRepeatCount} reciter={reciter} onReciter={setReciter}
-            playing={playing} preparing={preparingAudio} audioAccountState={audioAccountState} savingAudio={savingAudio} onDownloadAudio={() => void downloadCurrentSurahAudio()}
-            offlinePackProgress={offlinePackProgress} onDownloadFullQuran={() => void downloadFullQuranAudio()}
-            onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
-            listening={listening} onListen={() => void startListening()} onListenOnline={() => void startListening(true)} transcript={transcript} spokenWords={spokenWords} speechError={speechError} speechRemoteAvailable={speechRemoteAvailable}
-          />
 
           <div className="aside-footer"><span>﴿</span> اللهم اجعل القرآن ربيع قلوبنا <span>﴾</span></div>
         </aside>}
@@ -1038,6 +1034,33 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
           {!isFocusMode && <div className="reader-tip"><Clock3 size={14} /><span>آخر موضع قراءة يُحفظ تلقائياً على هذا الجهاز</span><span className="tip-separator">·</span><span>تصفّح هادئ، على وتيرتك</span></div>}
         </section>
       </main>
+
+      {practiceDrawerOpen && <button className="practice-drawer-backdrop" onClick={() => setPracticeDrawerOpen(false)} aria-label="إغلاق لوحة الحفظ والتسميع" />}
+      <aside className={`practice-drawer ${practiceDrawerOpen ? 'is-open' : ''}`} aria-label="لوحة القراءة والحفظ والتسميع">
+        <button
+          className="practice-drawer-toggle"
+          onClick={() => setPracticeDrawerOpen((open) => !open)}
+          aria-label={practiceDrawerOpen ? 'إخفاء لوحة القراءة والحفظ والتسميع' : 'إظهار لوحة القراءة والحفظ والتسميع'}
+          aria-expanded={practiceDrawerOpen}
+          aria-controls="practice-drawer-content"
+          title={practiceDrawerOpen ? 'إخفاء اللوحة' : 'إظهار أوضاع القراءة والحفظ والتسميع'}
+        >
+          <Layers3 size={19} />
+          <span className="practice-drawer-toggle-label">الحفظ والتسميع</span>
+          {practiceDrawerOpen ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+        </button>
+        <div id="practice-drawer-content" className="practice-drawer-content" aria-hidden={!practiceDrawerOpen}>
+          {practiceDrawerOpen && <MemorizationPanel
+            mode={viewMode} onMode={setViewMode} start={rangeStart} end={rangeEnd} max={maxAyah}
+            onRange={changePracticeRange}
+            repeat={repeatCount} onRepeat={setRepeatCount} reciter={reciter} onReciter={setReciter}
+            playing={playing} preparing={preparingAudio} audioAccountState={audioAccountState} savingAudio={savingAudio} onDownloadAudio={() => void downloadCurrentSurahAudio()}
+            offlinePackProgress={offlinePackProgress} onDownloadFullQuran={() => void downloadFullQuranAudio()}
+            onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
+            listening={listening} onListen={() => void startListening()} onListenOnline={() => void startListening(true)} transcript={transcript} spokenWords={spokenWords} speechError={speechError} speechRemoteAvailable={speechRemoteAvailable}
+          />}
+        </div>
+      </aside>
 
       {!isFocusMode && <footer className="app-footer"><span>وِرد</span><span>﴿ وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا ﴾</span><button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>إلى الأعلى <ArrowDown size={13} /></button></footer>}
 
