@@ -33,6 +33,27 @@ function toSurahMeta(apiSurah: SurahMeta[]): SurahMeta[] {
   return apiSurah.map((surah) => ({ ...surah, name: surah.name.replace(/^سُورَةُ\s*/u, '') }))
 }
 
+function trimAudioSilence(buffer: AudioBuffer) {
+  const threshold = 0.003
+  const padding = Math.round(buffer.sampleRate * 0.012)
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
+  const peakAt = (sample: number) => {
+    let peak = 0
+    for (const channel of channels) {
+      peak = Math.max(peak, Math.abs(channel[sample]))
+    }
+    return peak
+  }
+  let first = 0
+  while (first < buffer.length && peakAt(first) < threshold) first += 1
+  if (first === buffer.length) return { offset: 0, duration: buffer.duration }
+  let last = buffer.length - 1
+  while (last > first && peakAt(last) < threshold) last -= 1
+  first = Math.max(0, first - padding)
+  last = Math.min(buffer.length - 1, last + padding)
+  return { offset: first / buffer.sampleRate, duration: (last - first + 1) / buffer.sampleRate }
+}
+
 export default function App() {
   const savedInitial = useMemo(() => readStorage<SavedState>('ward:progress', { ayahs: [] }), [])
   const lastRead = savedInitial.lastRead
@@ -148,12 +169,9 @@ export default function App() {
         setSelectedAyah(first)
         setRangeStart(first)
         setRangeEnd(Math.min(first + 6, cached.ayahs[cached.ayahs.length - 1].numberInSurah))
-        setLoadError('تعذّر الاتصال بخدمة القرآن؛ نعرض نسخة هذا الموضع المحفوظة على الجهاز.')
+        setLoadError('تعذّر فتح ملف المصحف المحلي؛ نعرض نسخة هذا الموضع المحفوظة على الجهاز.')
       } else {
-        const offline = typeof navigator !== 'undefined' && !navigator.onLine
-        setLoadError(offline
-          ? 'الهاتف غير متصل بالإنترنت ولا توجد نسخة محفوظة لهذا الموضع. اتصل بالإنترنت ثم اضغط «حاول مجدداً».'
-          : 'تعذّر الاتصال بخدمة القرآن. تحقق من اتصال الهاتف بالإنترنت ثم اضغط «حاول مجدداً».')
+        setLoadError('تعذّر فتح بيانات المصحف المرفقة بالتطبيق. أعد تحميل الصفحة، وإن استمر الخلل تأكد من نشر ملف quran-data.json مع التطبيق.')
         if (browseMode === 'surah' && browseId === 1) {
           setAyahs(sampleAyahs)
           setLoadError((message) => `${message} المعروض حالياً نص تجريبي لسورة الفاتحة.`)
@@ -478,11 +496,12 @@ export default function App() {
         sequence.forEach(({ ayah, repetition }, index) => {
           const buffer = buffers.get(ayah.number)
           if (!buffer) throw new Error('missing decoded ayah')
+          const segment = trimAudioSilence(buffer)
           const source = context.createBufferSource()
           source.buffer = buffer
           source.connect(context.destination)
           audioSourcesRef.current.push(source)
-          source.start(startAt)
+          source.start(startAt, segment.offset, segment.duration)
           const delay = Math.max(0, (startAt - context.currentTime) * 1000)
           const timer = window.setTimeout(() => {
             if (run !== playbackRun.current) return
@@ -503,7 +522,7 @@ export default function App() {
               if (context.state !== 'closed') void context.close()
             }
           }
-          startAt += buffer.duration
+          startAt += segment.duration
         })
       } catch {
         if (run !== playbackRun.current) return

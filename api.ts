@@ -1,7 +1,44 @@
 import type { ApiEnvelope, Ayah, SurahMeta } from './types'
+import { normalizeArabic } from './tajweed'
 
 const API = 'https://api.alquran.cloud/v1'
 const CDN = 'https://cdn.islamic.network/quran'
+type LocalSurah = SurahMeta & { ayahs: Ayah[] }
+type LocalQuran = { surahs: LocalSurah[] }
+let localQuranPromise: Promise<LocalQuran> | null = null
+
+function loadLocalQuran(signal?: AbortSignal): Promise<LocalQuran> {
+  if (!localQuranPromise) {
+    localQuranPromise = fetch('/quran-data.json')
+      .then((response) => {
+        if (!response.ok) throw new Error(`بيانات المصحف المحلية غير متاحة (${response.status})`)
+        return response.json() as Promise<LocalQuran>
+      })
+      .catch((error: unknown) => {
+        localQuranPromise = null
+        throw error
+      })
+  }
+  if (signal?.aborted) return Promise.reject(new DOMException('تم إلغاء الطلب', 'AbortError'))
+  return localQuranPromise.then((quran) => {
+    if (signal?.aborted) throw new DOMException('تم إلغاء الطلب', 'AbortError')
+    return quran
+  })
+}
+
+async function allLocalAyahs(signal?: AbortSignal): Promise<Ayah[]> {
+  const quran = await loadLocalQuran(signal)
+  return quran.surahs.flatMap((surah) => {
+    const metadata: SurahMeta = {
+      number: surah.number,
+      name: surah.name,
+      englishName: surah.englishName,
+      revelationType: surah.revelationType,
+      numberOfAyahs: surah.numberOfAyahs,
+    }
+    return surah.ayahs.map((ayah) => ({ ...ayah, surah: metadata }))
+  })
+}
 
 async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
   let lastError: unknown
@@ -21,12 +58,49 @@ async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
   throw lastError ?? new Error('تعذّر الاتصال بخدمة القرآن')
 }
 
-export const fetchSurahs = (signal?: AbortSignal) => request<SurahMeta[]>('/surah', signal)
-export const fetchSurahAyahs = (surah: number, signal?: AbortSignal) => request<{ ayahs: Ayah[]; number: number; name: string }>(`/surah/${surah}/quran-tajweed`, signal)
-export const fetchPageAyahs = (page: number, signal?: AbortSignal) => request<{ ayahs: Ayah[] }>(`/page/${page}/quran-tajweed`, signal)
-export const fetchJuzAyahs = (juz: number, signal?: AbortSignal) => request<{ ayahs: Ayah[] }>(`/juz/${juz}/quran-tajweed`, signal)
+export async function fetchSurahs(signal?: AbortSignal): Promise<SurahMeta[]> {
+  const quran = await loadLocalQuran(signal)
+  return quran.surahs.map(({ ayahs: _ayahs, ...surah }) => surah)
+}
+
+export async function fetchSurahAyahs(surahNumber: number, signal?: AbortSignal) {
+  const quran = await loadLocalQuran(signal)
+  const surah = quran.surahs.find((item) => item.number === surahNumber)
+  if (!surah) throw new Error('السورة المطلوبة غير موجودة')
+  const metadata: SurahMeta = {
+    number: surah.number,
+    name: surah.name,
+    englishName: surah.englishName,
+    revelationType: surah.revelationType,
+    numberOfAyahs: surah.numberOfAyahs,
+  }
+  return { number: surah.number, name: surah.name, ayahs: surah.ayahs.map((ayah) => ({ ...ayah, surah: metadata })) }
+}
+
+export async function fetchPageAyahs(page: number, signal?: AbortSignal) {
+  const ayahs = await allLocalAyahs(signal)
+  const pageAyahs = ayahs.filter((ayah) => ayah.page === page)
+  if (!pageAyahs.length) throw new Error('رقم الصفحة خارج نطاق المصحف')
+  return { ayahs: pageAyahs }
+}
+
+export async function fetchJuzAyahs(juz: number, signal?: AbortSignal) {
+  const ayahs = await allLocalAyahs(signal)
+  const juzAyahs = ayahs.filter((ayah) => ayah.juz === juz)
+  if (!juzAyahs.length) throw new Error('رقم الجزء خارج نطاق المصحف')
+  return { ayahs: juzAyahs }
+}
+
 export const fetchTafsir = (ayah: number, signal?: AbortSignal) => request<{ text: string; number: number }>(`/ayah/${ayah}/ar.muyassar`, signal)
-export const searchQuran = (query: string, signal?: AbortSignal) => request<{ matches: (Ayah & { surah: SurahMeta })[] }>(`/search/${encodeURIComponent(query)}/all/ar`, signal)
+
+export async function searchQuran(query: string, signal?: AbortSignal): Promise<{ matches: (Ayah & { surah: SurahMeta })[] }> {
+  const needle = normalizeArabic(query)
+  if (!needle) return { matches: [] }
+  const ayahs = await allLocalAyahs(signal)
+  return { matches: ayahs
+    .filter((ayah) => normalizeArabic(ayah.text).includes(needle))
+    .slice(0, 100) as (Ayah & { surah: SurahMeta })[] }
+}
 
 export function ayahAudioUrl(ayahNumber: number, edition: string) {
   return `${CDN}/audio/128/${edition}/${ayahNumber}.mp3`

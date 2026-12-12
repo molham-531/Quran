@@ -19,6 +19,7 @@ function offlineServiceWorker(): Plugin {
         'icon-512.png',
         'uthmani-hafs-am9li9.otf',
         'amiri-quran.ttf',
+        'quran-data.json',
       ]
       for (const fileName of rootAssets) {
         this.emitFile({ type: 'asset', fileName, source: readFileSync(resolve(projectRoot, fileName)) })
