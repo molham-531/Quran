@@ -1073,7 +1073,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
           aria-expanded={focusKeyOpen}
           aria-controls="tajweed-bar"
           title={focusKeyOpen ? 'إخفاء مفتاح الألوان' : 'إظهار مفتاح الألوان'}
-        ><Palette size={20} /><span className="sr-only">مفتاح الألوان</span></button>
+        ><Palette size={16} /><span className="sr-only">مفتاح الألوان</span></button>
       </>}
 
       {selectedRule && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedRule(null)}><section className="rule-modal" role="dialog" aria-modal="true" aria-labelledby="rule-title" onClick={(event) => event.stopPropagation()}>

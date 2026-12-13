@@ -423,8 +423,8 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
 .floating-controls button:hover { background: var(--green-pale); color: var(--green-deep); }
 .floating-divider { width: 1px; height: 20px; margin: 0 4px; background: var(--line); }
 .floating-controls .floating-exit { display: inline-flex; align-items: center; gap: 5px; background: var(--surface-soft); color: var(--muted); }
-.floating-key-button { position: fixed; z-index: 90; left: max(21px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); width: 47px; height: 47px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); border-radius: 15px; background: var(--surface); color: var(--gold); box-shadow: 0 7px 25px rgba(22,27,21,.15); cursor: pointer; transition: bottom 180ms; }
-.focus-keybar-open .floating-key-button { bottom: calc(max(22px, env(safe-area-inset-bottom)) + 82px); }
+.floating-key-button { position: fixed; z-index: 90; left: max(21px, env(safe-area-inset-left)); bottom: max(30px, env(safe-area-inset-bottom)); width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); border-radius: 12px; background: var(--surface); color: var(--gold); box-shadow: 0 7px 25px rgba(22,27,21,.15); cursor: pointer; transition: bottom 180ms; }
+.focus-keybar-open .floating-key-button { bottom: calc(max(30px, env(safe-area-inset-bottom)) + 100px); }
 .floating-key-button span { font-size: 24px; }
 .floating-key-button.is-open { border-color: var(--green); background: var(--green-pale); color: var(--green-deep); }
 .key-popover .key-panel-close { position: sticky; top: 8px; z-index: 2; float: left; margin: 8px 8px -38px 8px; background: var(--surface); }
@@ -583,7 +583,7 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
   .focus-mode .ayahs-area { padding: 20px 2px 12px; }
   .focus-mode .quran-flow { font-size: calc(23px * var(--font-scale)); line-height: 2.9; word-spacing: .16em; }
   .floating-reader-bar { top: 10px; }
-  .floating-key-button { width: 42px; height: 42px; }
+  .floating-key-button { width: 36px; height: 36px; border-radius: 11px; }
   .key-popover { top: 89px; right: 12px; width: calc(100vw - 24px); }
 }
 
