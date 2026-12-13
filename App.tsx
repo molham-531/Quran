@@ -188,6 +188,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const touchStartPoint = useRef<{ x: number; y: number } | null>(null)
   const ayahPressTimer = useRef<number | null>(null)
   const ayahPressStart = useRef<{ ayah: Ayah; x: number; y: number } | null>(null)
+  const ayahLongPressTriggered = useRef(false)
+  const ayahPressMoved = useRef(false)
 
   const currentSurah = surahs.find((surah) => surah.number === surahNumber) ?? fallbackSurahs[surahNumber - 1]
   const maxAyah = currentSurah?.numberOfAyahs ?? 7
@@ -698,18 +700,36 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const beginAyahLongPress = (ayah: Ayah, event: ReactPointerEvent<HTMLSpanElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
     cancelAyahLongPress()
+    ayahLongPressTriggered.current = false
+    ayahPressMoved.current = false
     ayahPressStart.current = { ayah, x: event.clientX, y: event.clientY }
     ayahPressTimer.current = window.setTimeout(() => {
       if (ayahPressStart.current?.ayah.number !== ayah.number) return
       ayahPressTimer.current = null
       ayahPressStart.current = null
+      ayahLongPressTriggered.current = true
       handleAyahClick(ayah)
     }, 600)
   }
 
   const moveAyahLongPress = (event: ReactPointerEvent<HTMLSpanElement>) => {
     const start = ayahPressStart.current
-    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) cancelAyahLongPress()
+    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) {
+      ayahPressMoved.current = true
+      cancelAyahLongPress()
+    }
+  }
+
+  const clickAyah = (ayah: Ayah) => {
+    if (ayahLongPressTriggered.current) {
+      ayahLongPressTriggered.current = false
+      return
+    }
+    if (ayahPressMoved.current) {
+      ayahPressMoved.current = false
+      return
+    }
+    handleAyahClick(ayah)
   }
 
   const toggleFocusMode = () => {
@@ -1024,11 +1044,12 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
                     onPointerUp={cancelAyahLongPress}
                     onPointerCancel={cancelAyahLongPress}
                     onPointerLeave={cancelAyahLongPress}
+                    onClick={() => clickAyah(ayah)}
                     onContextMenu={(event) => event.preventDefault()}
                     onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handleAyahClick(ayah) } }}
                     role="button"
                     tabIndex={0}
-                    aria-label={`الآية ${displayAyahNumber(ayah)} · اضغط مطولًا لاختيار الاستماع`}
+                    aria-label={`الآية ${displayAyahNumber(ayah)} · اضغط لاختيار الاستماع، أو اضغط مطولًا`}
                   >
                     <span className="quran-text"><AyahText text={ayah.text} ayahKey={String(ayah.number)} colorRules={enabledRules} masked={viewMode === 'selftest' ? maskMode : undefined} revealed={revealedWords} correctWordIndexes={speechMarks[ayah.number]?.correct} wrongWordIndexes={speechMarks[ayah.number]?.wrong} onReveal={revealWord} /></span>
                     <span className="ayah-end" aria-label={`الآية ${displayAyahNumber(ayah)}`}><span>{arabicNumber(displayAyahNumber(ayah))}</span></span>
