@@ -297,9 +297,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   }, [uid, savedAyahs, browseMode, browseId, surahNumber, selectedAyah])
 
   useEffect(() => {
-    const onPointer = (event: PointerEvent) => {
-      if (event.clientY < 76) setFloatingVisible(true)
-    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (practiceDrawerOpen) {
@@ -308,10 +305,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       }
       if (isFocusMode && !document.fullscreenElement) setIsFocusMode(false)
     }
-    window.addEventListener('pointermove', onPointer)
     window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener('pointermove', onPointer)
       window.removeEventListener('keydown', onKey)
     }
   }, [isFocusMode, practiceDrawerOpen])
@@ -701,6 +696,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       setFocusKeyOpen(false)
       return
     }
+    setPracticeDrawerOpen(false)
     setIsFocusMode(true)
     setFloatingVisible(true)
     setFocusKeyOpen(true)
@@ -913,8 +909,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       {isFocusMode && <div className={`floating-reader-bar ${floatingVisible ? 'visible' : ''}`}>
         <div className="floating-brand"><span className="brand-mark tiny"><span>و</span></span><span>{currentSurah?.name}</span></div>
         <div className="floating-controls">
-          <button onClick={() => setFontScale((value) => Math.min(1.45, value + 0.08))} aria-label="تكبير الخط">A+</button>
-          <button onClick={() => setFontScale((value) => Math.max(0.8, value - 0.08))} aria-label="تصغير الخط">A−</button>
+          <button onClick={() => setFontScale((value) => Math.min(2, Number((value + 0.1).toFixed(2))))} aria-label="تكبير الخط">A+</button>
+          <button onClick={() => setFontScale((value) => Math.max(0.65, Number((value - 0.1).toFixed(2))))} aria-label="تصغير الخط">A−</button>
           <span className="floating-divider" />
           <button className="floating-exit" onClick={toggleFocusMode}><X size={16} /> خروج</button>
         </div>
@@ -1036,7 +1032,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       </main>
 
       {practiceDrawerOpen && <button className="practice-drawer-backdrop" onClick={() => setPracticeDrawerOpen(false)} aria-label="إغلاق لوحة الحفظ والتسميع" />}
-      <aside className={`practice-drawer ${practiceDrawerOpen ? 'is-open' : ''} ${isFocusMode ? 'focus-drawer' : ''}`} aria-label="لوحة القراءة والحفظ والتسميع">
+      <aside className={`practice-drawer ${practiceDrawerOpen ? 'is-open' : ''}`} aria-label="لوحة القراءة والحفظ والتسميع">
         <button
           className="practice-drawer-toggle"
           onClick={() => setPracticeDrawerOpen((open) => !open)}
