@@ -1,6 +1,5 @@
-import { BookOpen, Check, CircleHelp, Cloud, Download, Eye, EyeOff, Headphones, Mic, MicOff, Repeat2, Sparkles } from 'lucide-react'
+import { BookOpen, CircleHelp, Eye, EyeOff, Headphones, Mic, MicOff, Repeat2, Sparkles } from 'lucide-react'
 import type { ViewMode } from './types'
-import type { AccountAudioState } from './firebase'
 
 type Props = {
   mode: ViewMode
@@ -15,11 +14,7 @@ type Props = {
   onReciter: (value: string) => void
   playing: boolean
   preparing: boolean
-  audioAccountState: AccountAudioState
-  savingAudio: boolean
-  onDownloadAudio: () => void
-  offlinePackProgress: { done: number; total: number } | null
-  onDownloadFullQuran: () => void
+  offlineAudioIncluded: boolean
   onPlay: () => void
   onPlaySurah: () => void
   onStop: () => void
@@ -76,14 +71,8 @@ export default function MemorizationPanel(props: Props) {
             {props.playing ? <><Headphones size={16} /> إيقاف التلاوة</> : props.preparing ? <><Headphones size={16} /> إلغاء التجهيز</> : <><Headphones size={16} /> تلاوة المدى المحدد</>}
           </button>
           <button className="button-secondary full-width" onClick={props.onPlaySurah}><Headphones size={15} /> استمع للسورة كاملة</button>
-          <button className="button-secondary full-width offline-save-button" onClick={props.onDownloadAudio} disabled={props.savingAudio}>
-            {props.savingAudio ? <><Download size={15} className="spin" /> جارٍ حفظ الصوت في حسابك…</> : props.audioAccountState === 'device' ? <><Check size={15} /> الصوت محفوظ في الحساب وهذا الجهاز</> : props.audioAccountState === 'cloud' ? <><Cloud size={15} /> الصوت محفوظ في الحساب · نزّله لهذا الجهاز</> : <><Download size={15} /> حفظ صوت السورة في الحساب</>}
-          </button>
-          <button className="button-secondary full-width offline-save-button" onClick={props.onDownloadFullQuran}>
-            {props.offlinePackProgress ? <><Download size={15} /> إيقاف الحفظ ({props.offlinePackProgress.done}/{props.offlinePackProgress.total})</> : <><Download size={15} /> حفظ المصحف في حسابك لهذا القارئ</>}
-          </button>
+          {props.offlineAudioIncluded && <p className="offline-audio-note">تلاوات الحصري والمنشاوي ومشاري مرفقة بملفات الموقع.</p>}
         </div>
-        <p className="offline-audio-note">تُحفظ نسخة واحدة في مساحة حسابك، وتُحمّل على كل جهاز عند طلب الاستماع دون إنترنت. المصحف كاملًا يحتاج مساحة كبيرة.</p>
       </div>}
 
       {props.mode === 'selftest' && <div className="practice-content">

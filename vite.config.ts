@@ -1,17 +1,52 @@
 import { defineConfig } from 'vite'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 
 const projectRoot = dirname(fileURLToPath(import.meta.url))
+const audioPackRoot = resolve(projectRoot, 'audio-pack')
+const audioReciters = ['ar.husary', 'ar.minshawi', 'ar.alafasy']
+
+function audioPackFiles() {
+  return audioReciters.flatMap((edition) => {
+    const directory = resolve(audioPackRoot, edition)
+    if (!existsSync(directory)) return []
+    return readdirSync(directory)
+      .filter((fileName) => /^\d{3}\.mp3$/.test(fileName))
+      .sort()
+      .map((fileName) => ({
+        sourcePath: resolve(directory, fileName),
+        fileName: `audio/${edition}/${fileName}`,
+      }))
+  })
+}
+
+function audioTimingFiles() {
+  return audioReciters.flatMap((edition) => {
+    const directory = resolve(audioPackRoot, 'timings', edition)
+    if (!existsSync(directory)) return []
+    return readdirSync(directory)
+      .filter((fileName) => /^\d{3}\.json$/.test(fileName))
+      .sort()
+      .map((fileName) => ({
+        sourcePath: resolve(directory, fileName),
+        fileName: `audio-timings/${edition}/${fileName}`,
+      }))
+  })
+}
 
 function offlineServiceWorker(): Plugin {
   return {
     name: 'ward-offline-service-worker',
+    config() {
+      const bundledAudio = audioPackFiles().length === 342 && audioTimingFiles().length === 342
+      return { define: { 'import.meta.env.VITE_OFFLINE_AUDIO_PACK': JSON.stringify(bundledAudio ? 'true' : 'false') } }
+    },
     generateBundle(_options, bundle) {
+      const timingFiles = audioTimingFiles()
       const rootAssets = [
         'manifest.webmanifest',
         'apple-touch-icon.png',
@@ -25,12 +60,14 @@ function offlineServiceWorker(): Plugin {
         this.emitFile({ type: 'asset', fileName, source: readFileSync(resolve(projectRoot, fileName)) })
       }
       const bundledAssets = Object.values(bundle)
-        .filter((entry) => entry.type === 'chunk' || (entry.type === 'asset' && entry.fileName !== 'index.html' && entry.fileName !== 'sw.js'))
+        .filter((entry) => entry.type === 'chunk' || (entry.type === 'asset' && entry.fileName !== 'index.html' && entry.fileName !== 'sw.js' && !entry.fileName.startsWith('audio/')))
         .map((entry) => `/${entry.fileName}`)
+      const timingUrls = timingFiles.map(({ fileName }) => `/${fileName}`)
       const precache = [...new Set([
         '/',
         ...rootAssets.map((fileName) => `/${fileName}`),
         ...bundledAssets,
+        ...timingUrls,
       ])]
       const version = createHash('sha1').update(precache.join('|')).digest('hex').slice(0, 10)
       const source = `
@@ -53,31 +90,7 @@ self.addEventListener('fetch', (event) => {
 
   const isAudioFile = ['cdn.mp3quran.net', 'cdn.islamic.network'].includes(url.hostname) && /\\/audio(?:-surah)?\\//.test(url.pathname)
   if (isAudioFile) {
-    event.respondWith((async () => {
-      const cache = await caches.open('ward-audio-v1')
-      const key = new Request(url.href, { method: 'GET' })
-      const saved = await cache.match(key)
-      if (saved) {
-        const range = request.headers.get('Range')
-        if (range && saved.type !== 'opaque') {
-          const match = range.match(/^bytes=(\\d+)-(\\d*)$/)
-          if (match) {
-            const blob = await saved.blob()
-            const start = Number(match[1])
-            const end = Math.min(match[2] ? Number(match[2]) : blob.size - 1, blob.size - 1)
-            if (start <= end && start < blob.size) {
-              const headers = new Headers(saved.headers)
-              headers.set('Accept-Ranges', 'bytes')
-              headers.set('Content-Range', 'bytes ' + start + '-' + end + '/' + blob.size)
-              headers.set('Content-Length', String(end - start + 1))
-              return new Response(blob.slice(start, end + 1), { status: 206, headers })
-            }
-          }
-        }
-        return saved
-      }
-      return fetch(request)
-    })())
+    event.respondWith(fetch(request))
     return
   }
 
@@ -111,6 +124,13 @@ self.addEventListener('fetch', (event) => {
 })
 `
       this.emitFile({ type: 'asset', fileName: 'sw.js', source })
+    },
+    closeBundle() {
+      for (const file of [...audioPackFiles(), ...audioTimingFiles()]) {
+        const target = resolve(projectRoot, 'dist', file.fileName)
+        mkdirSync(resolve(target, '..'), { recursive: true })
+        copyFileSync(file.sourcePath, target)
+      }
     },
   }
 }

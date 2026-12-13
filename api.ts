@@ -106,6 +106,10 @@ export function ayahAudioUrl(ayahNumber: number, edition: string) {
   return `${CDN}/audio/128/${edition}/${ayahNumber}.mp3`
 }
 
+export function hasBundledAudioPack() {
+  return import.meta.env.VITE_OFFLINE_AUDIO_PACK === 'true'
+}
+
 const mp3QuranReciterSearch: Record<string, string> = {
   'ar.minshawi': 'minshawi',
   'ar.alafasy': 'alafasy',
@@ -117,12 +121,26 @@ type AyahRangeSegment = { audioUrl: string; startMs: number; endMs: number; ayah
 const rangeTrackCache = new Map<string, Promise<RangeTrack>>()
 
 async function getRangeTrack(surahNumber: number, edition: string): Promise<RangeTrack> {
+  if (hasBundledAudioPack()) {
+    const paddedSurah = String(surahNumber).padStart(3, '0')
+    const response = await fetch(`/audio-timings/${edition}/${paddedSurah}.json`)
+    if (!response.ok) throw new Error('توقيت الآيات غير موجود في ملفات الموقع')
+    const payload = await response.json() as { data?: { ayahs?: AyahTiming[] } }
+    const ayahs = payload.data?.ayahs ?? []
+    if (!ayahs.length) throw new Error('توقيت الآيات غير متوفر لهذه السورة')
+    const track = { audioUrl: surahAudioUrl(surahNumber, edition), ayahs }
+    try { localStorage.setItem(`ward:range-track:${edition}:${surahNumber}`, JSON.stringify(track)) } catch { /* Local file remains the source of truth. */ }
+    return track
+  }
+
   const cacheKey = `ward:range-track:${edition}:${surahNumber}`
   try {
     const cached = localStorage.getItem(cacheKey)
     if (cached) {
       const parsed = JSON.parse(cached) as RangeTrack
-      if (parsed.audioUrl && Array.isArray(parsed.ayahs) && parsed.ayahs.length) return parsed
+      if (parsed.audioUrl && Array.isArray(parsed.ayahs) && parsed.ayahs.length) {
+        return { ...parsed, audioUrl: hasBundledAudioPack() ? surahAudioUrl(surahNumber, edition) : parsed.audioUrl }
+      }
     }
   } catch { /* Storage may be disabled on managed devices. */ }
 
@@ -202,6 +220,7 @@ export async function fetchAyahRangeSegment(surahNumber: number, fromAyah: numbe
 
 export function surahAudioUrl(surahNumber: number, edition: string) {
   const paddedSurah = String(surahNumber).padStart(3, '0')
+  if (hasBundledAudioPack()) return `/audio/${edition}/${paddedSurah}.mp3`
   if (edition === 'ar.husary') {
     return `https://cdn.mp3quran.net/audio/mahmoud-husary/r1/${paddedSurah}.mp3`
   }
