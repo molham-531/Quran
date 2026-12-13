@@ -64,21 +64,21 @@
 
 html[data-theme='dark'] {
   color-scheme: dark;
-  --page: #171b19;
-  --surface: #202522;
-  --surface-soft: #272d29;
-  --paper: #202622;
-  --paper-ink: #eeeade;
-  --ink: #e8e8df;
-  --muted: #a2aa9e;
-  --line: #343b35;
-  --line-strong: #465047;
-  --green: #8ab18f;
-  --green-deep: #a7cba9;
-  --green-pale: #2c3b31;
-  --gold: #cbb074;
-  --gold-pale: #383428;
-  --rose: #d28a7c;
+  --page: #24241d;
+  --surface: #2d2c24;
+  --surface-soft: #36352b;
+  --paper: #302f26;
+  --paper-ink: #ece3cf;
+  --ink: #eee9db;
+  --muted: #b1ad9e;
+  --line: #4a483a;
+  --line-strong: #5a5748;
+  --green: #a1b68c;
+  --green-deep: #aebd94;
+  --green-pale: #3b4030;
+  --gold: #d1b473;
+  --gold-pale: #453d2e;
+  --rose: #d99a85;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
   --rule-silent: #d2d9e3;
   --rule-madd-natural: #ffe000;
@@ -600,7 +600,7 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
 .speech-online-button { margin-top: 8px; font-size: 10px; }
 @keyframes sync-pulse { 50% { opacity: .45; } }
 
-.auth-page { --page: #171b19; --surface: #202522; --surface-soft: #272d29; --ink: #e8e8df; --muted: #a2aa9e; --line: #343b35; --line-strong: #465047; --green: #8ab18f; --green-deep: #a7cba9; --green-pale: #2c3b31; --gold: #cbb074; --shadow: 0 10px 30px rgba(0, 0, 0, .2); min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; color-scheme: dark; background: radial-gradient(ellipse at 50% 5%, var(--green-pale), transparent 45%), var(--page); color: var(--ink); }
+.auth-page { --page: #24241d; --surface: #2d2c24; --surface-soft: #36352b; --ink: #eee9db; --muted: #b1ad9e; --line: #4a483a; --line-strong: #5a5748; --green: #a1b68c; --green-deep: #aebd94; --green-pale: #3b4030; --gold: #d1b473; --shadow: 0 10px 30px rgba(16, 15, 10, .28); min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; color-scheme: dark; background: radial-gradient(ellipse at 50% 5%, var(--green-pale), transparent 45%), var(--page); color: var(--ink); }
 .auth-card { width: min(100%, 440px); padding: 31px 32px 24px; border: 1px solid var(--line); border-radius: 23px; background: var(--surface); box-shadow: 0 24px 70px rgba(20, 26, 20, .13); animation: modal-in 220ms ease both; }
 .auth-brand { display: flex; align-items: center; gap: 11px; margin-bottom: 28px; }
 .auth-brand > div:last-child { display: flex; flex-direction: column; gap: 3px; }
