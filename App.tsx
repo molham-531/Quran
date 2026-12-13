@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type TouchEvent as ReactTouchEvent } from 'react'
 import {
   ArrowDown, ArrowLeft, ArrowRight, Bookmark, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight,
-  CircleHelp, Clock3, Cloud, CloudOff, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, LogOut, Maximize2,
+  CircleHelp, Clock3, Cloud, CloudOff, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
   Moon, Palette, Search, Sun, X,
 } from 'lucide-react'
 import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, primeRangeTrack, searchQuran } from './api'
@@ -907,12 +907,11 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       </>}
 
       {isFocusMode && <div className={`floating-reader-bar ${floatingVisible ? 'visible' : ''}`}>
-        <div className="floating-brand"><span className="brand-mark tiny"><span>و</span></span><span>{currentSurah?.name}</span></div>
         <div className="floating-controls">
-          <button onClick={() => setFontScale((value) => Math.min(2, Number((value + 0.1).toFixed(2))))} aria-label="تكبير الخط">A+</button>
-          <button onClick={() => setFontScale((value) => Math.max(0.65, Number((value - 0.1).toFixed(2))))} aria-label="تصغير الخط">A−</button>
+          <button className="floating-exit" onClick={toggleFocusMode} aria-label="خروج من وضع ملء الشاشة" title="خروج من وضع ملء الشاشة"><Minimize2 size={17} /></button>
           <span className="floating-divider" />
-          <button className="floating-exit" onClick={toggleFocusMode}><X size={16} /> خروج</button>
+          <button onClick={() => setFontScale((value) => Math.max(0.65, Number((value - 0.1).toFixed(2))))} aria-label="تصغير الخط" title="تصغير الخط"><Minus size={16} /></button>
+          <button onClick={() => setFontScale((value) => Math.min(2, Number((value + 0.1).toFixed(2))))} aria-label="تكبير الخط" title="تكبير الخط"><Plus size={16} /></button>
         </div>
       </div>}
 
