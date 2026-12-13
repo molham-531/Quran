@@ -1036,7 +1036,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       </main>
 
       {practiceDrawerOpen && <button className="practice-drawer-backdrop" onClick={() => setPracticeDrawerOpen(false)} aria-label="إغلاق لوحة الحفظ والتسميع" />}
-      <aside className={`practice-drawer ${practiceDrawerOpen ? 'is-open' : ''}`} aria-label="لوحة القراءة والحفظ والتسميع">
+      <aside className={`practice-drawer ${practiceDrawerOpen ? 'is-open' : ''} ${isFocusMode ? 'focus-drawer' : ''}`} aria-label="لوحة القراءة والحفظ والتسميع">
         <button
           className="practice-drawer-toggle"
           onClick={() => setPracticeDrawerOpen((open) => !open)}
