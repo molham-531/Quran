@@ -294,7 +294,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .loading-state, .empty-state { min-height: 260px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 11px; color: var(--muted); font-size: 12px; }
 .empty-state p { margin: 0; }
 .quran-flow { display: block; width: 100%; min-width: 0; max-width: 100%; direction: rtl; text-align: justify; text-align-last: right; overflow-wrap: normal; word-break: normal; hyphens: none; font-family: 'UthmaniHafs', 'AmiriQuranMarks', serif; font-size: calc(29px * var(--font-scale)); font-weight: 400; font-synthesis: none; line-height: 2.95; word-spacing: .24em; font-kerning: normal; font-feature-settings: 'liga' 1, 'calt' 1; }
-.ayah-run { display: inline; padding: 0 .05em; border-radius: 5px; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background-color 140ms, box-shadow 140ms; }
+.ayah-run { display: inline; padding: 0 .05em; border-radius: 5px; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; -webkit-touch-callout: none; user-select: none; transition: background-color 140ms, box-shadow 140ms; }
 .ayah-run:hover { background: color-mix(in srgb, var(--green-pale) 60%, transparent); }
 .ayah-run.ayah-selected { text-decoration: none; }
 .ayah-run.ayah-in-range { background: color-mix(in srgb, var(--gold-pale) 90%, transparent); }

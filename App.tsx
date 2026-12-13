@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type TouchEvent as ReactTouchEvent } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react'
 import {
   ArrowDown, ArrowLeft, ArrowRight, Bookmark, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight,
   CircleHelp, Clock3, Cloud, CloudOff, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
@@ -186,7 +186,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const restorePosition = useRef(Boolean(lastRead))
   const searchInputRef = useRef<HTMLInputElement>(null)
   const touchStartPoint = useRef<{ x: number; y: number } | null>(null)
-  const lastHorizontalSwipeAt = useRef(0)
+  const ayahPressTimer = useRef<number | null>(null)
+  const ayahPressStart = useRef<{ ayah: Ayah; x: number; y: number } | null>(null)
 
   const currentSurah = surahs.find((surah) => surah.number === surahNumber) ?? fallbackSurahs[surahNumber - 1]
   const maxAyah = currentSurah?.numberOfAyahs ?? 7
@@ -379,6 +380,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     playbackRun.current += 1
     audioRef.current?.pause()
     speechRef.current?.stop?.()
+    if (ayahPressTimer.current !== null) window.clearTimeout(ayahPressTimer.current)
     Object.values(revealTimers.current).forEach(window.clearTimeout)
   }, [])
 
@@ -453,7 +455,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     const deltaY = touch.clientY - start.y
     if (Math.abs(deltaX) < 72 || Math.abs(deltaX) < Math.abs(deltaY) * 1.3) return
     event.preventDefault()
-    lastHorizontalSwipeAt.current = Date.now()
     chooseSurah(deltaX > 0 ? Math.min(114, surahNumber + 1) : Math.max(1, surahNumber - 1))
   }
 
@@ -686,6 +687,29 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     setTafsir('')
     setListenPromptAyah(ayah)
     setReciterPickerAyah(null)
+  }
+
+  const cancelAyahLongPress = () => {
+    if (ayahPressTimer.current !== null) window.clearTimeout(ayahPressTimer.current)
+    ayahPressTimer.current = null
+    ayahPressStart.current = null
+  }
+
+  const beginAyahLongPress = (ayah: Ayah, event: ReactPointerEvent<HTMLSpanElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    cancelAyahLongPress()
+    ayahPressStart.current = { ayah, x: event.clientX, y: event.clientY }
+    ayahPressTimer.current = window.setTimeout(() => {
+      if (ayahPressStart.current?.ayah.number !== ayah.number) return
+      ayahPressTimer.current = null
+      ayahPressStart.current = null
+      handleAyahClick(ayah)
+    }, 600)
+  }
+
+  const moveAyahLongPress = (event: ReactPointerEvent<HTMLSpanElement>) => {
+    const start = ayahPressStart.current
+    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) cancelAyahLongPress()
   }
 
   const toggleFocusMode = () => {
@@ -963,7 +987,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
               className={`ayahs-area ${viewMode === 'selftest' ? 'selftest-view' : ''}`}
               onTouchStart={onAyahTouchStart}
               onTouchEnd={onAyahTouchEnd}
-              onTouchCancel={() => { touchStartPoint.current = null }}
+              onTouchCancel={() => { touchStartPoint.current = null; cancelAyahLongPress() }}
             >
               {loading && <div className="loading-state"><LoaderCircle className="spin" size={24} /><span>نهيّئ موضع القراءة…</span></div>}
               {!loading && ayahs.length === 0 && <div className="empty-state"><BookOpen size={26} /><p>لم تظهر آيات في هذا الموضع.</p></div>}
@@ -995,11 +1019,16 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
                   <span
                     className={`ayah-run ${isCurrent ? 'ayah-selected' : ''} ${inPracticeRange ? 'ayah-in-range' : ''} ${activeAudioAyah === ayah.number ? 'ayah-playing' : ''}`}
                     data-ayah-global={ayah.number}
-                    onClick={() => { if (Date.now() - lastHorizontalSwipeAt.current > 700) handleAyahClick(ayah) }}
+                    onPointerDown={(event) => beginAyahLongPress(ayah, event)}
+                    onPointerMove={moveAyahLongPress}
+                    onPointerUp={cancelAyahLongPress}
+                    onPointerCancel={cancelAyahLongPress}
+                    onPointerLeave={cancelAyahLongPress}
+                    onContextMenu={(event) => event.preventDefault()}
                     onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handleAyahClick(ayah) } }}
                     role="button"
                     tabIndex={0}
-                    aria-label={`الآية ${displayAyahNumber(ayah)} · اضغط لاختيار الاستماع`}
+                    aria-label={`الآية ${displayAyahNumber(ayah)} · اضغط مطولًا لاختيار الاستماع`}
                   >
                     <span className="quran-text"><AyahText text={ayah.text} ayahKey={String(ayah.number)} colorRules={enabledRules} masked={viewMode === 'selftest' ? maskMode : undefined} revealed={revealedWords} correctWordIndexes={speechMarks[ayah.number]?.correct} wrongWordIndexes={speechMarks[ayah.number]?.wrong} onReveal={revealWord} /></span>
                     <span className="ayah-end" aria-label={`الآية ${displayAyahNumber(ayah)}`}><span>{arabicNumber(displayAyahNumber(ayah))}</span></span>
