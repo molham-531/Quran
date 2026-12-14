@@ -4,7 +4,7 @@ import {
   CircleHelp, Clock3, Cloud, CloudOff, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
   Moon, Palette, Search, Sun, X,
 } from 'lucide-react'
-import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, hasBundledAudioPack, primeRangeTrack, searchQuran, surahAudioUrl } from './api'
+import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, hasBundledAudioForSurah, hasSiteHostedAudio, isSiteHostedEdition, primeRangeTrack, searchQuran, surahAudioUrl } from './api'
 import type { Ayah, BrowseMode, SurahMeta, TajweedRule, ViewMode } from './types'
 import { getAccountAudioUrl, loadAccountAudioTrack, saveAccountAudioTrack, saveUserProgress, type SavedProgress } from './firebase'
 import { fallbackSurahs, sampleAyahs, tajweedRules } from './data'
@@ -202,10 +202,11 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   }, [])
 
   const getAccountTrack = useCallback(async (surah: number, edition: string) => {
-    const savedTrack = hasBundledAudioPack() ? null : await loadAccountAudioTrack(uid, edition, surah)
+    const localAudioIncluded = hasBundledAudioForSurah(surah, edition)
+    const savedTrack = localAudioIncluded ? null : await loadAccountAudioTrack(uid, edition, surah)
     if (savedTrack) primeRangeTrack(surah, edition, savedTrack)
     const track = await fetchAyahRangeTrack(surah, edition)
-    if (!savedTrack && !hasBundledAudioPack()) void saveAccountAudioTrack(uid, edition, surah, track).catch(() => undefined)
+    if (!savedTrack && !localAudioIncluded) void saveAccountAudioTrack(uid, edition, surah, track).catch(() => undefined)
     return track
   }, [uid])
 
@@ -548,7 +549,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     void getAccountSegment(surah, fromAyah, toAyah, edition).then(async (data) => {
       if (run !== playbackRun.current) return
       segment = data
-      audio.src = hasBundledAudioPack() ? data.audioUrl : (await getAccountAudioUrl(uid, surah, edition)) ?? data.audioUrl
+      audio.src = hasBundledAudioForSurah(surah, edition) ? data.audioUrl : (await getAccountAudioUrl(uid, surah, edition)) ?? data.audioUrl
       if (run !== playbackRun.current) return
       audio.load()
       if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) { metadataReady = true; startAtRange() }
@@ -598,7 +599,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       setPlaying(false)
       showToast('تعذّر فتح ملف صوت السورة.')
     }
-    if (hasBundledAudioPack()) {
+    if (hasBundledAudioForSurah(surahNumber, reciter)) {
       audio.src = surahAudioUrl(surahNumber, reciter)
       audio.load()
       void audio.play().catch(() => {
@@ -610,9 +611,15 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       })
       return
     }
+    if (isSiteHostedEdition(reciter)) {
+      audioRef.current = null
+      setPreparingAudio(false)
+      showToast('تلاوة هذه السورة غير موجودة ضمن ملفات الموقع.')
+      return
+    }
     void getAccountSegment(surahNumber, 1, maxAyah, reciter).then(async (track) => {
       if (run !== playbackRun.current) return
-      audio.src = hasBundledAudioPack() ? track.audioUrl : (await getAccountAudioUrl(uid, surahNumber, reciter)) ?? track.audioUrl
+      audio.src = hasBundledAudioForSurah(surahNumber, reciter) ? track.audioUrl : (await getAccountAudioUrl(uid, surahNumber, reciter)) ?? track.audioUrl
       if (run !== playbackRun.current) return
       audio.load()
       void audio.play().catch(() => {
@@ -1047,7 +1054,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
             mode={viewMode} onMode={setViewMode} start={rangeStart} end={rangeEnd} max={maxAyah}
             onRange={changePracticeRange}
             repeat={repeatCount} onRepeat={setRepeatCount} reciter={reciter} onReciter={setReciter}
-            playing={playing} preparing={preparingAudio} offlineAudioIncluded={hasBundledAudioPack()}
+            playing={playing} preparing={preparingAudio} siteAudioIncluded={hasSiteHostedAudio()}
             onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
             listening={listening} onListen={() => void startListening()} onListenOnline={() => void startListening(true)} transcript={transcript} spokenWords={spokenWords} speechError={speechError} speechRemoteAvailable={speechRemoteAvailable}
           />}

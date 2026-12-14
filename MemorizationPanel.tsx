@@ -14,7 +14,7 @@ type Props = {
   onReciter: (value: string) => void
   playing: boolean
   preparing: boolean
-  offlineAudioIncluded: boolean
+  siteAudioIncluded: boolean
   onPlay: () => void
   onPlaySurah: () => void
   onStop: () => void
@@ -31,8 +31,8 @@ type Props = {
 
 export const reciters = [
   { value: 'ar.husary', label: 'محمود خليل الحصري' },
-  { value: 'ar.minshawi', label: 'محمد صديق المنشاوي' },
-  { value: 'ar.alafasy', label: 'مشاري العفاسي' },
+  { value: 'ar.minshawi', label: 'محمد صديق المنشاوي - مرتل' },
+  { value: 'ar.abdulbasit', label: 'عبد الباسط عبد الصمد' },
 ]
 
 export default function MemorizationPanel(props: Props) {
@@ -71,7 +71,7 @@ export default function MemorizationPanel(props: Props) {
             {props.playing ? <><Headphones size={16} /> إيقاف التلاوة</> : props.preparing ? <><Headphones size={16} /> إلغاء التجهيز</> : <><Headphones size={16} /> تلاوة المدى المحدد</>}
           </button>
           <button className="button-secondary full-width" onClick={props.onPlaySurah}><Headphones size={15} /> استمع للسورة كاملة</button>
-          {props.offlineAudioIncluded && <p className="offline-audio-note">تلاوات الحصري والمنشاوي ومشاري مرفقة بملفات الموقع.</p>}
+          {props.siteAudioIncluded && <p className="offline-audio-note">تلاوات القراء المتاحة مرفقة بملفات الموقع وتعمل من نطاقه مباشرة.</p>}
         </div>
       </div>}
 
