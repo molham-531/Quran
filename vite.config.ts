@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 
 const projectRoot = dirname(fileURLToPath(import.meta.url))
+const deploymentBase = process.env.GITHUB_PAGES === 'true' ? '/Quran/' : '/'
 const audioPackRoot = resolve(projectRoot, 'audio-pack')
 const audioReciters = ['ar.husary', 'ar.minshawi', 'ar.alafasy']
 
@@ -61,11 +62,11 @@ function offlineServiceWorker(): Plugin {
       }
       const bundledAssets = Object.values(bundle)
         .filter((entry) => entry.type === 'chunk' || (entry.type === 'asset' && entry.fileName !== 'index.html' && entry.fileName !== 'sw.js' && !entry.fileName.startsWith('audio/')))
-        .map((entry) => `/${entry.fileName}`)
-      const timingUrls = timingFiles.map(({ fileName }) => `/${fileName}`)
+        .map((entry) => `${deploymentBase}${entry.fileName}`)
+      const timingUrls = timingFiles.map(({ fileName }) => `${deploymentBase}${fileName}`)
       const precache = [...new Set([
-        '/',
-        ...rootAssets.map((fileName) => `/${fileName}`),
+        deploymentBase,
+        ...rootAssets.map((fileName) => `${deploymentBase}${fileName}`),
         ...bundledAssets,
         ...timingUrls,
       ])]
@@ -73,6 +74,7 @@ function offlineServiceWorker(): Plugin {
       const source = `
 const SHELL_CACHE = 'ward-shell-${version}'
 const DATA_CACHE = 'ward-data-v1'
+const BASE_PATH = ${JSON.stringify(deploymentBase)}
 const PRECACHE_URLS = ${JSON.stringify(precache)}
 
 self.addEventListener('install', (event) => {
@@ -96,13 +98,13 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin === self.location.origin && request.mode === 'navigate') {
     event.respondWith(fetch(request).then(async (response) => {
-      if (response.ok) await (await caches.open(SHELL_CACHE)).put('/', response.clone())
+      if (response.ok) await (await caches.open(SHELL_CACHE)).put(BASE_PATH, response.clone())
       return response
-    }).catch(async () => (await caches.match('/')) || Response.error()))
+    }).catch(async () => (await caches.match(BASE_PATH)) || Response.error()))
     return
   }
 
-  if (url.origin === self.location.origin && (url.pathname.startsWith('/assets/') || PRECACHE_URLS.includes(url.pathname))) {
+  if (url.origin === self.location.origin && (url.pathname.startsWith(BASE_PATH + 'assets/') || PRECACHE_URLS.includes(url.pathname))) {
     event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then(async (response) => {
       if (response.ok) await (await caches.open(SHELL_CACHE)).put(request, response.clone())
       return response
@@ -136,6 +138,7 @@ self.addEventListener('fetch', (event) => {
 }
 
 export default defineConfig({
+  base: deploymentBase,
   publicDir: false,
   build: { assetsDir: '' },
   plugins: [react(), offlineServiceWorker()],

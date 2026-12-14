@@ -9,7 +9,7 @@ let localQuranPromise: Promise<LocalQuran> | null = null
 
 function loadLocalQuran(signal?: AbortSignal): Promise<LocalQuran> {
   if (!localQuranPromise) {
-    localQuranPromise = fetch('/quran-data.json')
+    localQuranPromise = fetch(`${import.meta.env.BASE_URL}quran-data.json`)
       .then((response) => {
         if (!response.ok) throw new Error(`بيانات المصحف المحلية غير متاحة (${response.status})`)
         return response.json() as Promise<LocalQuran>
@@ -123,7 +123,7 @@ const rangeTrackCache = new Map<string, Promise<RangeTrack>>()
 async function getRangeTrack(surahNumber: number, edition: string): Promise<RangeTrack> {
   if (hasBundledAudioPack()) {
     const paddedSurah = String(surahNumber).padStart(3, '0')
-    const response = await fetch(`/audio-timings/${edition}/${paddedSurah}.json`)
+    const response = await fetch(`${import.meta.env.BASE_URL}audio-timings/${edition}/${paddedSurah}.json`)
     if (!response.ok) throw new Error('توقيت الآيات غير موجود في ملفات الموقع')
     const payload = await response.json() as { data?: { ayahs?: AyahTiming[] } }
     const ayahs = payload.data?.ayahs ?? []
@@ -220,7 +220,7 @@ export async function fetchAyahRangeSegment(surahNumber: number, fromAyah: numbe
 
 export function surahAudioUrl(surahNumber: number, edition: string) {
   const paddedSurah = String(surahNumber).padStart(3, '0')
-  if (hasBundledAudioPack()) return `/audio/${edition}/${paddedSurah}.mp3`
+  if (hasBundledAudioPack()) return `${import.meta.env.BASE_URL}audio/${edition}/${paddedSurah}.mp3`
   if (edition === 'ar.husary') {
     return `https://cdn.mp3quran.net/audio/mahmoud-husary/r1/${paddedSurah}.mp3`
   }
