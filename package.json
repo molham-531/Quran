@@ -6,8 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "download:audio": "node scripts/download-audio.mjs",
-    "build:offline": "pnpm run download:audio && pnpm run build",
     "preview": "vite preview"
   },
   "dependencies": {
