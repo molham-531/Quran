@@ -273,8 +273,15 @@ export function getCachedSurahAudioUrl(surahNumber: number, edition: string): st
 }
 
 export function getImmediateSurahAudioUrl(surahNumber: number, edition: string): string | null {
-  if (edition === 'ar.husary' && Number.isInteger(surahNumber) && surahNumber >= 1 && surahNumber <= 114) {
-    return `https://server13.mp3quran.net/husr/${String(surahNumber).padStart(3, '0')}.mp3`
+  if (!Number.isInteger(surahNumber) || surahNumber < 1 || surahNumber > 114) return null
+  const directServers: Record<string, { host: string; folder: string }> = {
+    'ar.husary': { host: 'server13.mp3quran.net', folder: 'husr' },
+    'ar.minshawi': { host: 'server10.mp3quran.net', folder: 'minsh' },
+    'ar.abdulbasit': { host: 'server7.mp3quran.net', folder: 'basit' },
+  }
+  const server = directServers[edition]
+  if (server) {
+    return `https://${server.host}/${server.folder}/${String(surahNumber).padStart(3, '0')}.mp3`
   }
   return getCachedSurahAudioUrl(surahNumber, edition)
 }
