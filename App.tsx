@@ -21,7 +21,6 @@ type CachedContent = { browseMode: BrowseMode; browseId: number; ayahs: Ayah[] }
 type SpeechMarks = Record<number, { correct: number[]; wrong: number[] }>
 type SpokenWord = { text: string; correct: boolean }
 type RecitationTarget = { ayah: number; wordIndex: number; variants: string[]; spokenSequences?: string[][] }
-type FullQuranSaveState = { status: 'idle' | 'saving' | 'paused' | 'complete' | 'error'; edition: string; completed: number; skipped: number; message?: string }
 const VODAFONE_CASH_DONATION_NUMBER = '+201097536921'
 const TELDA_DONATION_ACCOUNT_NUMBER = '7071000252510283'
 const INSTAPAY_DONATION_NUMBER = '01018924045'
@@ -337,7 +336,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [preparingAudio, setPreparingAudio] = useState(false)
   const [cloudSyncState, setCloudSyncState] = useState<'saved' | 'syncing' | 'offline'>(uid && !progressError ? 'saved' : 'offline')
   const [audioCloudState, setAudioCloudState] = useState<AccountAudioBadge>(uid ? 'checking' : 'guest')
-  const [fullQuranSave, setFullQuranSave] = useState<FullQuranSaveState>({ status: 'idle', edition: '', completed: 0, skipped: 0 })
   const [listenPromptAyah, setListenPromptAyah] = useState<Ayah | null>(null)
   const [reciterPickerAyah, setReciterPickerAyah] = useState<Ayah | null>(null)
   const [activeAudioAyah, setActiveAudioAyah] = useState<number | null>(null)
@@ -355,7 +353,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const rootRef = useRef<HTMLDivElement>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const accountAudioObjectUrl = useRef<string | null>(null)
-  const stopFullQuranSave = useRef(false)
   const playbackRun = useRef(0)
   const accountTrackSync = useRef(new Set<string>())
   const speechRef = useRef<any>(null)
@@ -468,61 +465,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
         showToast('تعذّر حفظ الصوت سحابيًا. تحقق من اتصالك وإعدادات التخزين.')
       }
     }
-  }
-
-  const saveFullQuranToAccount = async () => {
-    if (!uid) { onSignIn(); return }
-    if (fullQuranSave.status === 'saving') return
-    const edition = reciter
-    if (!hasExternalAudioForSurah(1, edition)) {
-      showToast('تلاوة هذا القارئ غير متاحة للحفظ حاليًا.')
-      return
-    }
-
-    stopFullQuranSave.current = false
-    let completed = 0
-    let skipped = 0
-    setFullQuranSave({ status: 'saving', edition, completed, skipped })
-    try {
-      const { getAccountAudioState, saveAudioForAccount } = await import('./firebase')
-      for (let surah = 1; surah <= 114; surah += 1) {
-        if (stopFullQuranSave.current) {
-          setFullQuranSave({ status: 'paused', edition, completed, skipped, message: 'تم إيقاف الحفظ؛ اضغط استكمال للمتابعة.' })
-          showToast(`تم إيقاف الحفظ بعد ${completed} من 114 سورة`)
-          return
-        }
-        if (!hasExternalAudioForSurah(surah, edition)) throw new Error(`surah-unavailable:${surah}`)
-
-        const cloudState = await getAccountAudioState(uid, surah, edition)
-        if (cloudState === 'cloud') {
-          skipped += 1
-        } else {
-          const audioUrl = await fetchSurahAudioUrl(surah, edition)
-          await saveAudioForAccount(uid, audioUrl, surah, edition, { cacheLocally: false })
-        }
-        completed = surah
-        setFullQuranSave({ status: 'saving', edition, completed, skipped })
-      }
-
-      setFullQuranSave({ status: 'complete', edition, completed, skipped })
-      setAudioCloudState('cloud')
-      showToast(`اكتمل حفظ المصحف للقارئ في حسابك (${skipped} سورة كانت محفوظة مسبقًا).`)
-    } catch (error) {
-      const code = (error as { code?: string })?.code
-      const message = code === 'storage/file-too-large'
-        ? 'توقّف الحفظ لأن ملف إحدى السور يتجاوز الحد المسموح.'
-        : code === 'storage/quota-exceeded'
-          ? 'توقّف الحفظ لأن مساحة التخزين المتاحة في Firebase غير كافية.'
-          : error instanceof Error && error.message.startsWith('surah-unavailable:')
-            ? `توقّف الحفظ: سورة ${error.message.split(':')[1]} غير متاحة لهذا القارئ.`
-            : 'تعذّر حفظ إحدى السور. يمكنك استكمال الحفظ بعد التحقق من الاتصال والتخزين.'
-      setFullQuranSave({ status: 'error', edition, completed, skipped, message })
-      showToast(message)
-    }
-  }
-
-  const stopSavingFullQuran = () => {
-    stopFullQuranSave.current = true
   }
 
   useEffect(() => {
@@ -1457,8 +1399,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
             repeat={repeatCount} onRepeat={setRepeatCount} reciter={reciter} onReciter={setReciter}
             playing={playing} preparing={preparingAudio} siteAudioIncluded={hasExternalAudio()}
             audioSurahName={currentSurah?.name ?? ''} audioAvailable={hasExternalAudioForSurah(surahNumber, reciter)}
-            signedIn={Boolean(uid)} audioCloudState={audioCloudState} fullQuranSave={fullQuranSave}
-            onSaveAudio={() => void saveCurrentAudioToAccount()} onSaveFullQuran={() => void saveFullQuranToAccount()} onStopFullQuranSave={stopSavingFullQuran} onSignIn={onSignIn}
+            signedIn={Boolean(uid)} audioCloudState={audioCloudState} onSaveAudio={() => void saveCurrentAudioToAccount()} onSignIn={onSignIn}
             onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
             listening={listening} onListen={() => void startListening()} onListenOnline={() => void startListening(true)} transcript={transcript} spokenWords={spokenWords} speechError={speechError} speechRemoteAvailable={speechRemoteAvailable}
           />}
