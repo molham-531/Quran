@@ -786,7 +786,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       if (run !== playbackRun.current) return
       segment = data
       const cloudUrl = uid
-        ? await import('./firebase').then(({ getAccountAudioPlaybackUrl }) => getAccountAudioPlaybackUrl(uid, surah, edition))
+        ? await import('./firebase').then(({ getAccountAudioUrl }) => getAccountAudioUrl(uid, surah, edition))
         : null
       if (run !== playbackRun.current) {
         if (cloudUrl?.startsWith('blob:')) URL.revokeObjectURL(cloudUrl)
@@ -877,7 +877,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     }).catch(() => undefined)
     void (async () => {
       const cloudUrl = uid
-        ? await import('./firebase').then(({ getAccountAudioPlaybackUrl }) => getAccountAudioPlaybackUrl(uid, surahNumber, reciter))
+        ? await import('./firebase').then(({ getAccountAudioUrl }) => getAccountAudioUrl(uid, surahNumber, reciter))
         : null
       if (run !== playbackRun.current) {
         if (cloudUrl?.startsWith('blob:')) URL.revokeObjectURL(cloudUrl)

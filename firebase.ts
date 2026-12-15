@@ -125,8 +125,31 @@ export async function getAccountAudioState(uid: string, surah: number, edition: 
   }
 }
 
-export async function getAccountAudioUrl(uid: string, surah: number, edition: string) {
-  try { return await getDownloadURL(audioFilePath(uid, edition, surah)) } catch { return null }
+export async function getAccountAudioUrl(uid: string, surah: number, edition: string): Promise<string | null> {
+  return getAccountAudioPlaybackUrl(uid, surah, edition)
+}
+
+/** Prefer the on-device copy; download a cloud copy once and cache it for later offline playback. */
+async function getAccountAudioPlaybackUrl(uid: string, surah: number, edition: string): Promise<string | null> {
+  try {
+    const cachedUrl = localStorage.getItem(localAudioKey(uid, edition, surah))
+    if (cachedUrl) {
+      const { response } = await cachedAudio(cachedUrl)
+      if (response && response.type !== 'opaque') return URL.createObjectURL(await response.blob())
+    }
+  } catch { /* Fall through to the account copy when local storage is unavailable. */ }
+
+  try {
+    const file = audioFilePath(uid, edition, surah)
+    const cloudUrl = await getDownloadURL(file)
+    const blob = await getBlob(file)
+    const { cache, key } = await cachedAudio(cloudUrl)
+    await cache.put(key, new Response(blob, { headers: { 'Content-Type': blob.type || 'audio/mpeg' } }))
+    localStorage.setItem(localAudioKey(uid, edition, surah), cloudUrl)
+    return URL.createObjectURL(blob)
+  } catch {
+    return getAccountAudioUrl(uid, surah, edition)
+  }
 }
 
 /** Keep one authenticated copy in Firebase Storage and cache a local copy for offline playback. */
