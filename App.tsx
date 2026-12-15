@@ -4,7 +4,7 @@ import {
   CircleHelp, Clock3, Cloud, CloudOff, Copy, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
   Moon, Palette, Search, Sun, UserRound, X,
 } from 'lucide-react'
-import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAudioUrl, fetchSurahAyahs, fetchSurahs, fetchTafsir, hasExternalAudio, hasExternalAudioForSurah, primeRangeTrack, searchQuran } from './api'
+import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAudioUrl, fetchSurahAyahs, fetchSurahs, fetchTafsir, getImmediateSurahAudioUrl, hasExternalAudio, hasExternalAudioForSurah, primeRangeTrack, searchQuran } from './api'
 import type { Ayah, BrowseMode, SurahMeta, TajweedRule, ViewMode } from './types'
 import type { SavedProgress } from './firebase'
 import { fallbackSurahs, sampleAyahs, tajweedRules } from './data'
@@ -409,12 +409,12 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   }
 
   const getAccountTrack = useCallback(async (surah: number, edition: string) => {
-    const savedTrack = uid
-      ? await import('./firebase').then(({ loadAccountAudioTrack }) => loadAccountAudioTrack(uid, edition, surah))
-      : null
-    if (savedTrack && /^https:\/\//u.test(savedTrack.audioUrl)) {
-      primeRangeTrack(surah, edition, savedTrack)
-      return savedTrack
+    if (uid) {
+      void import('./firebase').then(({ loadAccountAudioTrack }) => loadAccountAudioTrack(uid, edition, surah))
+        .then((savedTrack) => {
+          if (savedTrack && /^https:\/\//u.test(savedTrack.audioUrl)) primeRangeTrack(surah, edition, savedTrack)
+        })
+        .catch(() => undefined)
     }
     const track = await fetchAyahRangeTrack(surah, edition)
     const accountTrackKey = `${edition}:${surah}`
@@ -433,10 +433,14 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   }, [getAccountTrack])
 
   useEffect(() => {
+    if (hasExternalAudioForSurah(surahNumber, reciter)) {
+      void fetchSurahAudioUrl(surahNumber, reciter).catch(() => undefined)
+    }
     if (!uid) { setAudioCloudState('guest'); return }
     if (!hasExternalAudioForSurah(surahNumber, reciter)) { setAudioCloudState('unavailable'); return }
     let active = true
     setAudioCloudState('checking')
+    void fetchSurahAudioUrl(surahNumber, reciter).catch(() => undefined)
     void import('./firebase').then(({ getAccountAudioState }) => getAccountAudioState(uid, surahNumber, reciter))
       .then((state) => { if (active) setAudioCloudState(state === 'none' ? 'available' : state) })
       .catch(() => { if (active) setAudioCloudState('available') })
@@ -813,23 +817,21 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     }
     audio.onerror = () => fail('ملف التلاوة غير متاح من المصدر الخارجي.')
 
+    const immediateUrl = getImmediateSurahAudioUrl(surah, edition)
+    if (immediateUrl) {
+      audio.src = immediateUrl
+      audio.load()
+    } else {
+      void fetchSurahAudioUrl(surah, edition).then((url) => {
+        if (run !== playbackRun.current || audio.src) return
+        audio.src = url
+        audio.load()
+      }).catch(() => undefined)
+    }
+
     void getAccountSegment(surah, fromAyah, toAyah, edition).then(async (data) => {
       if (run !== playbackRun.current) return
       segment = data
-      const cloudUrl = uid
-        ? await import('./firebase').then(({ getAccountAudioUrl }) => getAccountAudioUrl(uid, surah, edition))
-        : null
-      if (run !== playbackRun.current) {
-        if (cloudUrl?.startsWith('blob:')) URL.revokeObjectURL(cloudUrl)
-        return
-      }
-      if (cloudUrl?.startsWith('blob:')) accountAudioObjectUrl.current = cloudUrl
-      const targetUrl = cloudUrl ?? data.audioUrl
-      const absoluteTargetUrl = new URL(targetUrl, window.location.href).href
-      if (audio.src !== absoluteTargetUrl) {
-        audio.src = targetUrl
-        audio.load()
-      }
       if (run !== playbackRun.current) return
       if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) { metadataReady = true; startAtRange() }
     }).catch(() => {
@@ -906,21 +908,37 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       playbackTimings = track.ayahs
       syncActiveAyah()
     }).catch(() => undefined)
-    void (async () => {
-      const cloudUrl = uid
-        ? await import('./firebase').then(({ getAccountAudioUrl }) => getAccountAudioUrl(uid, surahNumber, reciter))
-        : null
-      if (run !== playbackRun.current) {
-        if (cloudUrl?.startsWith('blob:')) URL.revokeObjectURL(cloudUrl)
-        return
-      }
-      if (cloudUrl?.startsWith('blob:')) accountAudioObjectUrl.current = cloudUrl
-      const targetUrl = cloudUrl ?? await fetchSurahAudioUrl(surahNumber, reciter)
-      if (run !== playbackRun.current) return
-      audio.src = targetUrl
+    const immediateUrl = getImmediateSurahAudioUrl(surahNumber, reciter)
+    if (immediateUrl) {
+      audio.src = immediateUrl
       audio.load()
-      await audio.play()
-    })().catch(() => {
+      void audio.play().catch(() => undefined)
+    } else {
+      void fetchSurahAudioUrl(surahNumber, reciter).then((targetUrl) => {
+        if (run !== playbackRun.current || audio.src) return
+        audio.src = targetUrl
+        audio.load()
+        void audio.play().catch(() => undefined)
+      }).catch(() => {
+        if (run !== playbackRun.current) return
+        audio.onerror = null
+        audioRef.current = null
+        setPreparingAudio(false)
+        setPlaying(false)
+        showToast('تعذّر فتح ملف صوت السورة.')
+      })
+    }
+    if (uid) {
+      void import('./firebase').then(({ getAccountAudioUrl }) => getAccountAudioUrl(uid, surahNumber, reciter))
+        .then((cloudUrl) => {
+          if (!cloudUrl?.startsWith('blob:') || run !== playbackRun.current || audio.currentTime > 0) return
+          accountAudioObjectUrl.current = cloudUrl
+          audio.src = cloudUrl
+          audio.load()
+        })
+        .catch(() => undefined)
+    }
+    void fetchSurahAudioUrl(surahNumber, reciter).catch(() => {
       if (run !== playbackRun.current) return
       audio.onerror = null
       audioRef.current = null

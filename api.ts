@@ -267,6 +267,18 @@ export function fetchSurahAudioUrl(surahNumber: number, edition: string) {
   return getMp3QuranAudioUrl(surahNumber, edition)
 }
 
+export function getCachedSurahAudioUrl(surahNumber: number, edition: string): string | null {
+  if (!hasExternalAudioForSurah(surahNumber, edition)) return null
+  return readCachedMp3Url(`ward:mp3quran:audio:${edition}:${surahNumber}`)
+}
+
+export function getImmediateSurahAudioUrl(surahNumber: number, edition: string): string | null {
+  if (edition === 'ar.husary' && Number.isInteger(surahNumber) && surahNumber >= 1 && surahNumber <= 114) {
+    return `https://server13.mp3quran.net/husr/${String(surahNumber).padStart(3, '0')}.mp3`
+  }
+  return getCachedSurahAudioUrl(surahNumber, edition)
+}
+
 async function getRangeTrack(surahNumber: number, edition: string): Promise<RangeTrack> {
   const cacheKey = `ward:range-track:${edition}:${surahNumber}`
   try {
