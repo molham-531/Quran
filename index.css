@@ -110,7 +110,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 ::selection { background: #dce8d9; color: #24372a; }
 
 .app-shell { min-height: 100vh; background: var(--page); color: var(--ink); transition: background 220ms, color 220ms; }
-.app-shell:not(.focus-mode) { padding-bottom: 104px; }
+.app-shell:not(.focus-mode) { padding-bottom: 24px; }
+.app-shell:not(.focus-mode).keybar-open { padding-bottom: 104px; }
 .topbar { height: 78px; padding: 0 max(28px, calc((100vw - 1390px) / 2)); display: flex; align-items: center; gap: 44px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .brand-lockup { display: flex; align-items: center; gap: 10px; min-width: 145px; }
 .brand-mark { width: 42px; height: 42px; display: grid; place-items: center; position: relative; border: 1px solid rgba(187, 154, 86, 0.48); border-radius: 14px 14px 14px 5px; color: var(--green-deep); background: var(--green-pale); transform: rotate(-3deg); }
@@ -425,13 +426,14 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
 .floating-divider { width: 24px; height: 1px; margin: 1px 0; background: var(--line); }
 .floating-controls .floating-exit { background: var(--green-pale); color: var(--green-deep); }
 .floating-key-button { position: fixed; z-index: 90; left: max(21px, env(safe-area-inset-left)); bottom: max(30px, env(safe-area-inset-bottom)); width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); border-radius: 12px; background: var(--surface); color: var(--gold); box-shadow: 0 7px 25px rgba(22,27,21,.15); cursor: pointer; transition: bottom 180ms; }
-.focus-keybar-open .floating-key-button { bottom: calc(max(30px, env(safe-area-inset-bottom)) + 100px); }
+.keybar-open .floating-key-button { bottom: calc(max(30px, env(safe-area-inset-bottom)) + 100px); }
 .floating-key-button span { font-size: 24px; }
 .floating-key-button.is-open { border-color: var(--green); background: var(--green-pale); color: var(--green-deep); }
 .key-popover .key-panel-close { position: sticky; top: 8px; z-index: 2; float: left; margin: 8px 8px -38px 8px; background: var(--surface); }
 .key-popover { position: fixed; z-index: 76; top: 120px; right: max(25px, calc((100vw - 1390px) / 2 + 335px)); width: min(330px, calc(100vw - 34px)); max-height: calc(100vh - 145px); overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 14px 45px rgba(17,23,18,.18); }
 
 .tajweed-bar { position: fixed; z-index: 85; left: 50%; right: auto; bottom: max(10px, env(safe-area-inset-bottom)); width: min(1140px, calc(100vw - 24px)); min-height: 0; padding: 9px 16px 11px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; transform: translateX(-50%); border: 1px solid var(--line-strong); border-radius: 18px; background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: 0 8px 28px rgba(33, 37, 28, .14); backdrop-filter: blur(18px); direction: rtl; }
+.tajweed-bar.is-collapsed { display: none; }
 .legend-title { justify-self: end; display: flex; align-items: center; gap: 7px; padding-inline-start: 2px; }
 .legend-rosette { color: var(--gold); font-size: 24px; }
 .legend-title > span:last-child { display: flex; flex-direction: column; gap: 2px; }
@@ -693,7 +695,7 @@ html[data-theme='dark'] {
 .hero-rosette { color: #d2b571; font-size: 26px; line-height: 1; }
 .hero-ornament strong { color: #f2e5c4; font-family: 'UthmaniHafs', 'AmiriQuranMarks', serif; font-size: 17px; font-weight: 400; }
 .hero-ornament small { color: rgba(245, 243, 232, .65); font-size: 9px; }
-.main-layout { width: min(1450px, calc(100% - 64px)); margin-top: 15px; grid-template-columns: minmax(292px, 330px) minmax(0, 1fr); gap: 26px; }
+.main-layout { width: min(1450px, calc(100% - 64px)); margin: 15px auto 10px; grid-template-columns: minmax(292px, 330px) minmax(0, 1fr); gap: 26px; }
 .card { border-radius: 19px; box-shadow: var(--shadow); }
 .progress-card, .navigation-card, .practice-card, .key-card { border-color: color-mix(in srgb, var(--line) 82%, var(--green-pale)); }
 .progress-card { padding: 23px 23px 17px; }
@@ -750,7 +752,7 @@ html[data-theme='dark'] {
   .welcome-copy p { max-width: 100%; font-size: 9px; }
   .hero-cta { min-height: 31px; margin-top: 10px; }
   .hero-ornament { display: none; }
-  .main-layout { width: calc(100% - 16px); margin-top: 6px; }
+  .main-layout { width: calc(100% - 16px); margin: 6px auto 8px; }
   .mushaf-card { border-radius: 16px; }
   .donation-section { width: calc(100% - 20px); margin: 16px auto 20px; padding: 15px; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .donation-methods { grid-template-columns: minmax(0, 1fr); }

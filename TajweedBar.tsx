@@ -69,15 +69,16 @@ const colorGroups: ColorGroup[] = [
 ]
 
 type Props = {
+  open: boolean
   active: Record<string, boolean>
   onToggleGroup: (ids: string[]) => void
   onSelect: (rule: TajweedRule) => void
 }
 
-export default function TajweedBar({ active, onToggleGroup, onSelect }: Props) {
+export default function TajweedBar({ open, active, onToggleGroup, onSelect }: Props) {
   const ruleById = new Map(tajweedRules.map((rule) => [rule.id, rule]))
   return (
-    <nav className="tajweed-bar" id="tajweed-bar" aria-label="مفتاح ألوان التجويد">
+    <nav className={`tajweed-bar ${open ? '' : 'is-collapsed'}`} id="tajweed-bar" aria-label="مفتاح ألوان التجويد" aria-hidden={!open}>
       <div className="legend-title"><span className="legend-rosette">✳</span><span><strong>مفتاح الألوان</strong><small>دار المعرفة</small></span></div>
       <div className="legend-scroll">
         {colorGroups.map((group) => {

@@ -318,7 +318,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [selectedRule, setSelectedRule] = useState<TajweedRule | null>(null)
   const [isFocusMode, setIsFocusMode] = useState(false)
   const [floatingVisible, setFloatingVisible] = useState(true)
-  const [focusKeyOpen, setFocusKeyOpen] = useState(false)
+  const [keyOpen, setKeyOpen] = useState(false)
   const [practiceDrawerOpen, setPracticeDrawerOpen] = useState(false)
   const [fontScale, setFontScale] = useState(1)
   const [searchTerm, setSearchTerm] = useState('')
@@ -620,10 +620,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     const onFullScreenChange = () => { if (!document.fullscreenElement) setIsFocusMode(false) }
     document.addEventListener('fullscreenchange', onFullScreenChange)
     return () => document.removeEventListener('fullscreenchange', onFullScreenChange)
-  }, [isFocusMode])
-
-  useEffect(() => {
-    if (!isFocusMode) setFocusKeyOpen(false)
   }, [isFocusMode])
 
   useEffect(() => () => {
@@ -990,13 +986,13 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
       setIsFocusMode(false)
       setFloatingVisible(true)
-      setFocusKeyOpen(false)
+      setKeyOpen(false)
       return
     }
     setPracticeDrawerOpen(false)
     setIsFocusMode(true)
     setFloatingVisible(true)
-    setFocusKeyOpen(true)
+    setKeyOpen(true)
     window.setTimeout(() => rootRef.current?.scrollTo({ top: 0 }), 20)
     if (document.documentElement.requestFullscreen) void document.documentElement.requestFullscreen().catch(() => undefined)
   }
@@ -1163,7 +1159,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   }
 
   return (
-    <div ref={rootRef} className={`app-shell ${isFocusMode ? 'focus-mode' : ''} ${isFocusMode && focusKeyOpen ? 'focus-keybar-open' : ''}`} onScroll={onReaderScroll}>
+    <div ref={rootRef} className={`app-shell ${isFocusMode ? 'focus-mode' : ''} ${keyOpen ? 'keybar-open' : ''}`} onScroll={onReaderScroll}>
       {!isFocusMode && <>
         <header className="topbar">
           <div className="brand-lockup">
@@ -1412,18 +1408,16 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
 
       {!isFocusMode && <footer className="app-footer"><span>وِرد</span><span>﴿ وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا ﴾</span><button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>إلى الأعلى <ArrowDown size={13} /></button></footer>}
 
-      {(!isFocusMode || focusKeyOpen) && <TajweedBar active={enabledRules} onToggleGroup={toggleRuleGroup} onSelect={setSelectedRule} />}
+      <TajweedBar open={keyOpen} active={enabledRules} onToggleGroup={toggleRuleGroup} onSelect={setSelectedRule} />
 
-      {isFocusMode && <>
-        <button
-          className={`floating-key-button ${focusKeyOpen ? 'is-open' : ''}`}
-          onClick={() => setFocusKeyOpen((open) => !open)}
-          aria-label={focusKeyOpen ? 'إخفاء مفتاح الألوان' : 'إظهار مفتاح الألوان'}
-          aria-expanded={focusKeyOpen}
-          aria-controls="tajweed-bar"
-          title={focusKeyOpen ? 'إخفاء مفتاح الألوان' : 'إظهار مفتاح الألوان'}
-        ><Palette size={16} /><span className="sr-only">مفتاح الألوان</span></button>
-      </>}
+      <button
+        className={`floating-key-button ${keyOpen ? 'is-open' : ''}`}
+        onClick={() => setKeyOpen((open) => !open)}
+        aria-label={keyOpen ? 'إخفاء مفتاح الألوان' : 'إظهار مفتاح الألوان'}
+        aria-expanded={keyOpen}
+        aria-controls="tajweed-bar"
+        title={keyOpen ? 'إخفاء مفتاح الألوان' : 'إظهار مفتاح الألوان'}
+      ><Palette size={16} /><span className="sr-only">مفتاح الألوان</span></button>
 
       {selectedRule && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedRule(null)}><section className="rule-modal" role="dialog" aria-modal="true" aria-labelledby="rule-title" onClick={(event) => event.stopPropagation()}>
         <button className="modal-close" onClick={() => setSelectedRule(null)} aria-label="إغلاق"><X size={18} /></button>
