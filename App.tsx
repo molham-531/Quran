@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react'
 import {
   ArrowDown, ArrowLeft, ArrowRight, Bookmark, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight,
-  CircleHelp, Clock3, Cloud, CloudOff, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
+  CircleHelp, Clock3, Cloud, CloudOff, Copy, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
   Moon, Palette, Search, Sun, UserRound, X,
 } from 'lucide-react'
 import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAudioUrl, fetchSurahAyahs, fetchSurahs, fetchTafsir, hasExternalAudio, hasExternalAudioForSurah, primeRangeTrack, searchQuran } from './api'
@@ -21,6 +21,7 @@ type CachedContent = { browseMode: BrowseMode; browseId: number; ayahs: Ayah[] }
 type SpeechMarks = Record<number, { correct: number[]; wrong: number[] }>
 type SpokenWord = { text: string; correct: boolean }
 type RecitationTarget = { ayah: number; wordIndex: number; variants: string[]; spokenSequences?: string[][] }
+const VODAFONE_CASH_DONATION_NUMBER = '+201097536921'
 
 const disconnectedLetters: Record<string, string[]> = {
   'الم': ['ا', 'ل', 'م'], 'المص': ['ا', 'ل', 'م', 'ص'], 'الر': ['ا', 'ل', 'ر'],
@@ -377,6 +378,15 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     setToast(message)
     window.setTimeout(() => setToast(''), 2600)
   }, [])
+
+  const copyDonationNumber = async () => {
+    try {
+      await navigator.clipboard.writeText(VODAFONE_CASH_DONATION_NUMBER)
+      showToast('تم نسخ رقم فودافون كاش')
+    } catch {
+      showToast(`رقم التحويل: ${VODAFONE_CASH_DONATION_NUMBER}`)
+    }
+  }
 
   const getAccountTrack = useCallback(async (surah: number, edition: string) => {
     const savedTrack = uid
@@ -1179,7 +1189,10 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
             <span className="hero-kicker"><BookOpen size={14} /> قراءة مفتوحة للجميع</span>
             <h1>وِردٌ من القرآن، يرافق يومك</h1>
             <p>اقرأ على مهل، وتابع آخر موضع لك. دخولك اختياري للمزامنة وحفظ التلاوات في حسابك.</p>
-            <button className="hero-cta" onClick={() => document.querySelector('.mushaf-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>ابدأ القراءة <ArrowDown size={15} /></button>
+            <div className="hero-actions">
+              <button className="hero-cta" onClick={() => document.querySelector('.mushaf-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>ابدأ القراءة <ArrowDown size={15} /></button>
+              <button className="hero-cta hero-donate-cta" onClick={() => document.getElementById('donation-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Heart size={14} /> ساهم لغزة</button>
+            </div>
           </div>
           <div className="hero-ornament" aria-hidden="true">
             <span className="hero-rosette">۞</span>
@@ -1318,6 +1331,23 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
           {!isFocusMode && <div className="reader-tip"><Clock3 size={14} /><span>آخر موضع قراءة يُحفظ تلقائياً على هذا الجهاز</span><span className="tip-separator">·</span><span>تصفّح هادئ، على وتيرتك</span></div>}
         </section>
       </main>
+
+      {!isFocusMode && <section id="donation-section" className="donation-section" aria-labelledby="donation-title">
+        <div className="donation-copy">
+          <div className="donation-emblem"><Heart size={19} /></div>
+          <div>
+            <span className="eyebrow">باب للمساندة</span>
+            <h2 id="donation-title">ساهم في دعم أهل غزة</h2>
+            <p>للمساهمة عبر فودافون كاش، انسخ رقم التحويل واستخدمه في تطبيق فودافون كاش.</p>
+            <small>تحقّق من اسم المستلم الظاهر في التطبيق قبل تأكيد التحويل.</small>
+          </div>
+        </div>
+        <div className="donation-details">
+          <span className="donation-method">Vodafone Cash</span>
+          <strong dir="ltr" lang="en">{VODAFONE_CASH_DONATION_NUMBER}</strong>
+          <button className="button-primary donation-copy-button" onClick={() => void copyDonationNumber()}><Copy size={15} /> انسخ رقم التحويل</button>
+        </div>
+      </section>}
 
       {practiceDrawerOpen && <button className="practice-drawer-backdrop" onClick={() => setPracticeDrawerOpen(false)} aria-label="إغلاق لوحة الحفظ والتسميع" />}
       <aside className={`practice-drawer ${practiceDrawerOpen ? 'is-open' : ''}`} aria-label="لوحة القراءة والحفظ والتسميع">
