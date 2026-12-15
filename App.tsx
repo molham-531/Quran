@@ -1253,8 +1253,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
               {!loading && <div className="quran-flow">
               {ayahs.map((ayah, index) => {
                 const actualSurah = ayah.surah?.number ?? surahNumber
-                const isCurrent = selectedAyah === displayAyahNumber(ayah) && actualSurah === surahNumber
-                const inPracticeRange = viewMode === 'memorize' && displayAyahNumber(ayah) >= rangeStart && displayAyahNumber(ayah) <= rangeEnd
+                const audioHighlightEnabled = playing && !listening && viewMode !== 'selftest'
+                const inPracticeRange = audioHighlightEnabled && viewMode === 'memorize' && displayAyahNumber(ayah) >= rangeStart && displayAyahNumber(ayah) <= rangeEnd
                 const previouslyDisplayed = index > 0 && (ayahs[index - 1].surah?.number ?? surahNumber) !== actualSurah
                 return <Fragment key={ayah.number}>
                   {browseMode !== 'surah' && (index === 0 || previouslyDisplayed) && <span className="inline-surah-title">سورة {ayah.surah?.name ?? currentSurah?.name}</span>}
@@ -1276,7 +1276,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
                     </div>
                   </section>}
                   <span
-                    className={`ayah-run ${isCurrent ? 'ayah-selected' : ''} ${inPracticeRange ? 'ayah-in-range' : ''} ${playing && !listening && viewMode !== 'selftest' && activeAudioAyah === ayah.number ? 'ayah-playing' : ''}`}
+                    className={`ayah-run ${inPracticeRange ? 'ayah-in-range' : ''} ${audioHighlightEnabled && activeAudioAyah === ayah.number ? 'ayah-playing' : ''}`}
                     data-ayah-global={ayah.number}
                     onPointerDown={(event) => beginAyahLongPress(ayah, event)}
                     onPointerMove={moveAyahLongPress}

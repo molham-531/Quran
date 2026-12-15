@@ -296,8 +296,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .quran-flow { display: block; width: 100%; min-width: 0; max-width: 100%; direction: rtl; text-align: justify; text-align-last: right; overflow-wrap: normal; word-break: normal; hyphens: none; font-family: 'UthmaniHafs', 'AmiriQuranMarks', serif; font-size: calc(29px * var(--font-scale)); font-weight: 400; font-synthesis: none; line-height: 2.95; word-spacing: .24em; font-kerning: normal; font-feature-settings: 'liga' 1, 'calt' 1; }
 .ayah-run { display: inline; padding: 0 .05em; border-radius: 5px; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; transition: background-color 140ms, box-shadow 140ms; }
 .ayah-run::selection, .ayah-run *::selection { background: transparent; color: inherit; }
-.ayah-run:hover { background: color-mix(in srgb, var(--green-pale) 60%, transparent); }
-.ayah-run.ayah-selected { text-decoration: none; }
 .ayah-run.ayah-in-range { background: color-mix(in srgb, var(--gold-pale) 90%, transparent); }
 .ayah-run.ayah-playing { background: color-mix(in srgb, var(--green-pale) 55%, transparent); }
 .ayah-row { position: relative; padding: 8px 40px; margin: 3px 0; border-radius: 12px; border: 1px solid transparent; transition: background 170ms, border-color 170ms; }
@@ -701,7 +699,6 @@ html[data-theme='dark'] {
 .reader-toolbar { min-height: 46px; }
 .mushaf-card { border-radius: 22px; box-shadow: 0 18px 48px rgba(66, 55, 30, .08), inset 0 0 0 5px color-mix(in srgb, var(--gold) 6%, transparent), inset 0 0 0 6px color-mix(in srgb, var(--gold) 20%, transparent); }
 .quran-flow { font-size: calc(30px * var(--font-scale)); line-height: 3.02; }
-.ayah-run.ayah-selected { background: color-mix(in srgb, var(--green-pale) 75%, transparent); }
 .ayah-controls, .reader-pagination { border-radius: 14px; }
 .reader-pagination { margin-top: 13px; }
 .practice-drawer-content, .practice-drawer-toggle { box-shadow: 0 16px 40px rgba(27, 48, 36, .15); }
