@@ -21,7 +21,10 @@ type Props = {
   audioAvailable: boolean
   signedIn: boolean
   audioCloudState: AudioCloudState
+  fullQuranSave: { status: 'idle' | 'saving' | 'paused' | 'complete' | 'error'; edition: string; completed: number; skipped: number; message?: string }
   onSaveAudio: () => void
+  onSaveFullQuran: () => void
+  onStopFullQuranSave: () => void
   onSignIn: () => void
   onPlay: () => void
   onPlaySurah: () => void
@@ -44,6 +47,7 @@ export const reciters = [
 ]
 
 export default function MemorizationPanel(props: Props) {
+  const fullQuranSave = props.fullQuranSave.edition === props.reciter ? props.fullQuranSave : null
   return (
     <section className="card practice-card">
       <div className="practice-heading">
@@ -68,7 +72,7 @@ export default function MemorizationPanel(props: Props) {
         </div>
         <div className="setting-row">
           <label htmlFor="reciter">القارئ</label>
-          <select id="reciter" value={props.reciter} onChange={(event) => props.onReciter(event.target.value)}>{reciters.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select>
+          <select id="reciter" value={props.reciter} onChange={(event) => props.onReciter(event.target.value)} disabled={props.fullQuranSave.status === 'saving'}>{reciters.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select>
         </div>
         <div className="setting-row">
           <label htmlFor="repeat">التكرار</label>
@@ -83,7 +87,7 @@ export default function MemorizationPanel(props: Props) {
           {props.audioAvailable && <div className="audio-cloud-card">
             <div className="audio-cloud-heading">
               <span className="audio-cloud-icon"><CloudDownload size={16} /></span>
-              <span><strong>صوت سورة {props.audioSurahName}</strong><small>{props.audioCloudState === 'cloud' ? 'محفوظ في حسابك السحابي' : props.audioCloudState === 'device' ? 'متاح على هذا الجهاز' : props.audioCloudState === 'too-large' ? 'حجم هذا الملف يتجاوز حد التخزين السحابي' : 'احفظ نسخة على حسابك للوصول إليها من أجهزتك'}</small></span>
+              <span><strong>صوت سورة {props.audioSurahName}</strong><small>{props.audioCloudState === 'cloud' ? 'محفوظ في حسابك؛ أول تشغيل على جهاز جديد ينزّله مرة واحدة' : props.audioCloudState === 'device' ? 'موجود على هذا الجهاز؛ إعادة السماع تستخدم النسخة المحلية' : props.audioCloudState === 'too-large' ? 'حجم هذا الملف يتجاوز حد التخزين السحابي' : 'احفظ نسخة بحسابك؛ وبعد تنزيلها تعمل من الجهاز دون إعادة التحميل'}</small></span>
             </div>
             <button className="button-secondary full-width audio-cloud-action" onClick={props.signedIn ? props.onSaveAudio : props.onSignIn} disabled={props.audioCloudState === 'checking' || props.audioCloudState === 'saving' || props.audioCloudState === 'cloud' || props.audioCloudState === 'too-large'}>
               {props.audioCloudState === 'checking' ? <><LoaderCircle size={14} className="spin" /> جارٍ التحقق</>
@@ -93,6 +97,21 @@ export default function MemorizationPanel(props: Props) {
                     : !props.signedIn ? <><UserRound size={14} /> سجّل الدخول للحفظ السحابي</>
                       : <><CloudDownload size={14} /> {props.audioCloudState === 'error' ? 'حاول حفظ التلاوة مجددًا' : 'احفظ التلاوة في حسابي'}</>}
             </button>
+            <div className="audio-bulk-save">
+              <p>احفظ سور هذا القارئ الـ١١٤ في الحساب نفسه. كرّر العملية لكل قارئ تريد إضافته.</p>
+              {fullQuranSave?.status === 'saving' ? <>
+                <progress className="audio-bulk-progress" max={114} value={fullQuranSave.completed} aria-label="تقدم حفظ المصحف كاملًا" />
+                <small>جارٍ الحفظ: {fullQuranSave.completed} من ١١٤ سورة · محفوظة مسبقًا: {fullQuranSave.skipped}</small>
+                <button className="button-secondary full-width audio-cloud-action" onClick={props.onStopFullQuranSave}>إيقاف بعد السورة الحالية</button>
+              </> : <>
+                <button className="button-secondary full-width audio-cloud-action" onClick={props.signedIn ? props.onSaveFullQuran : props.onSignIn} disabled={fullQuranSave?.status === 'complete'}>
+                  {fullQuranSave?.status === 'complete' ? <><Check size={14} /> اكتمل حفظ المصحف لهذا القارئ</>
+                    : <><CloudDownload size={14} /> {fullQuranSave?.status === 'paused' || fullQuranSave?.status === 'error' ? 'استكمل حفظ المصحف كاملًا' : 'احفظ المصحف كاملًا لهذا القارئ'}</>}
+                </button>
+                {fullQuranSave?.message && <small>{fullQuranSave.message}</small>}
+              </>}
+              <small>حفظ الأصوات يستهلك مساحة ونقل بيانات من مساحة Firebase المشتركة للمشروع.</small>
+            </div>
           </div>}
         </div>
       </div>}
