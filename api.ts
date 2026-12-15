@@ -122,104 +122,175 @@ export async function searchQuran(query: string, signal?: AbortSignal): Promise<
     .slice(0, 100) as (Ayah & { surah: SurahMeta })[] }
 }
 
-const bundledAudioFiles = import.meta.env.VITE_BUNDLED_AUDIO_FILES as unknown as Record<string, string[]>
-const bundledAudioTimings = import.meta.env.VITE_BUNDLED_AUDIO_TIMINGS as unknown as Record<string, string[]>
-const siteHostedEditions = new Set(['ar.husary', 'ar.minshawi', 'ar.abdulbasit'])
-
-export function isSiteHostedEdition(edition: string) {
-  return siteHostedEditions.has(edition)
-}
-
-export function hasSiteHostedAudio() {
-  return Object.values(bundledAudioFiles).some((surahs) => surahs.length > 0)
-}
-
-export function hasBundledAudioForSurah(surahNumber: number, edition: string) {
-  const paddedSurah = String(surahNumber).padStart(3, '0')
-  return bundledAudioFiles[edition]?.includes(paddedSurah) ?? false
-}
-
-function hasBundledTimingsForSurah(surahNumber: number, edition: string) {
-  const paddedSurah = String(surahNumber).padStart(3, '0')
-  return bundledAudioTimings[edition]?.includes(paddedSurah) ?? false
-}
-
+const externalAudioEditions = new Set(['ar.husary', 'ar.minshawi', 'ar.abdulbasit'])
 const mp3QuranReciterSearch: Record<string, string> = {
+  'ar.husary': 'husary',
   'ar.minshawi': 'minshawi',
   'ar.abdulbasit': 'abdulbasit',
 }
-const mp3QuranRecitationCache: Record<string, string> = { 'ar.husary': 'mahmoud-husary/r1' }
+const knownReciterCodes: Record<string, string> = { 'ar.husary': 'mahmoud-husary' }
 type AyahTiming = [number, number, number]
 export type RangeTrack = { audioUrl: string; ayahs: AyahTiming[] }
 type AyahRangeSegment = { audioUrl: string; startMs: number; endMs: number; ayahs: AyahTiming[] }
 const rangeTrackCache = new Map<string, Promise<RangeTrack>>()
+const recitationListCache = new Map<string, Promise<Mp3QuranRecitation[]>>()
+const audioUrlCache = new Map<string, Promise<string>>()
+
+type Mp3QuranRecitation = {
+  code: string
+  has_ayah_timings?: boolean
+  coverage?: { surahs?: number[] }
+  riwayahs?: { code: string }[]
+}
+
+export function isExternalAudioEdition(edition: string) {
+  return externalAudioEditions.has(edition)
+}
+
+export function hasExternalAudio() {
+  return externalAudioEditions.size > 0
+}
+
+export function hasExternalAudioForSurah(surahNumber: number, edition: string) {
+  return isExternalAudioEdition(edition) && Number.isInteger(surahNumber) && surahNumber >= 1 && surahNumber <= 114
+}
+
+function readCachedMp3Url(key: string) {
+  try {
+    const value = localStorage.getItem(key)
+    if (!value) return null
+    return normalizeHttpsUrl(value)
+  } catch { return null }
+}
+
+function normalizeHttpsUrl(value: string) {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' ? url.href : null
+  } catch { return null }
+}
+
+function writeMp3Cache(key: string, value: string) {
+  try { localStorage.setItem(key, value) } catch { /* Streaming still works without browser storage. */ }
+}
+
+async function getMp3QuranRecitations(edition: string): Promise<Mp3QuranRecitation[]> {
+  let pending = recitationListCache.get(edition)
+  if (!pending) {
+    pending = (async () => {
+      const listCacheKey = `ward:mp3quran:recitations:${edition}`
+      try {
+        const cached = localStorage.getItem(listCacheKey)
+        if (cached) {
+          const parsed = JSON.parse(cached) as { savedAt?: number; data?: Mp3QuranRecitation[] }
+          if (parsed.savedAt && Date.now() - parsed.savedAt < 7 * 24 * 60 * 60 * 1000 && Array.isArray(parsed.data) && parsed.data.length) return parsed.data
+        }
+      } catch { /* Refresh invalid or unavailable cached metadata. */ }
+
+      let reciterCode = knownReciterCodes[edition]
+      try { reciterCode = localStorage.getItem(`ward:mp3quran:reciter:${edition}`) || reciterCode } catch { /* Use the built-in search term. */ }
+      if (!reciterCode) {
+        const query = mp3QuranReciterSearch[edition]
+        if (!query) throw new Error('هذا القارئ غير متاح للبث الخارجي')
+        const recitersResponse = await fetch(`https://api.mp3quran.net/v4/reciters?q=${encodeURIComponent(query)}`)
+        if (!recitersResponse.ok) throw new Error('تعذّر البحث عن القارئ')
+        const recitersData = await recitersResponse.json() as { data?: { code: string }[] }
+        const foundReciterCode = recitersData.data?.[0]?.code
+        if (!foundReciterCode) throw new Error('القارئ غير متوفر في خدمة الصوت')
+        reciterCode = foundReciterCode
+        writeMp3Cache(`ward:mp3quran:reciter:${edition}`, foundReciterCode)
+      }
+
+      const recitationQuery = new URLSearchParams({ reciter: reciterCode, riwayah: 'hafs_an_asim', has: 'ayah_timings', all: 'true' })
+      if (edition === 'ar.minshawi' || edition === 'ar.abdulbasit') recitationQuery.set('style', 'murattal')
+      const response = await fetch(`https://api.mp3quran.net/v4/recitations?${recitationQuery}`)
+      if (!response.ok) throw new Error('لا توجد بيانات تلاوة متاحة لهذا القارئ')
+      const result = await response.json() as { data?: Mp3QuranRecitation[] }
+      const recitations = result.data ?? []
+      if (!recitations.length) throw new Error('القارئ غير متوفر لخدمة الصوت')
+      writeMp3Cache(listCacheKey, JSON.stringify({ savedAt: Date.now(), data: recitations }))
+      return recitations
+    })()
+    recitationListCache.set(edition, pending)
+    void pending.catch(() => recitationListCache.delete(edition))
+  }
+  return pending
+}
+
+async function getMp3QuranRecitationCode(surahNumber: number, edition: string) {
+  if (!hasExternalAudioForSurah(surahNumber, edition)) throw new Error('التلاوة المطلوبة غير متاحة')
+  const codeCacheKey = `ward:mp3quran:recitation:${edition}:${surahNumber}`
+  try {
+    const cachedCode = localStorage.getItem(codeCacheKey)
+    if (cachedCode) return cachedCode
+  } catch { /* Resolve the recitation from the public catalogue. */ }
+  const recitations = await getMp3QuranRecitations(edition)
+  const recitation = recitations.find((item) =>
+    item.has_ayah_timings !== false && item.coverage?.surahs?.includes(surahNumber) &&
+    item.riwayahs?.some((riwayah) => riwayah.code === 'hafs_an_asim'),
+  ) ?? recitations.find((item) => item.has_ayah_timings !== false && item.coverage?.surahs?.includes(surahNumber))
+  if (!recitation) throw new Error('لا توجد تلاوة متاحة لهذه السورة عند هذا القارئ')
+  writeMp3Cache(codeCacheKey, recitation.code)
+  return recitation.code
+}
+
+function mp3QuranSurahEndpoint(recitationCode: string, surahNumber: number) {
+  const encodedCode = recitationCode.split('/').map(encodeURIComponent).join('/')
+  return `https://api.mp3quran.net/v4/recitations/${encodedCode}/surahs/${surahNumber}`
+}
+
+async function getMp3QuranAudioUrl(surahNumber: number, edition: string): Promise<string> {
+  if (!hasExternalAudioForSurah(surahNumber, edition)) throw new Error('التلاوة المطلوبة غير متاحة')
+  const audioCacheKey = `ward:mp3quran:audio:${edition}:${surahNumber}`
+  const cachedUrl = readCachedMp3Url(audioCacheKey)
+  if (cachedUrl) return cachedUrl
+  const cacheKey = `${edition}:${surahNumber}`
+  let pending = audioUrlCache.get(cacheKey)
+  if (!pending) {
+    pending = (async () => {
+      const recitationCode = await getMp3QuranRecitationCode(surahNumber, edition)
+      const response = await fetch(mp3QuranSurahEndpoint(recitationCode, surahNumber))
+      if (!response.ok) throw new Error('ملف صوت هذه السورة غير متوفر عند القارئ')
+      const result = await response.json() as { data?: { files?: { original?: { url?: string }; mp3_64?: { url?: string } } } }
+      const url = result.data?.files?.mp3_64?.url ?? result.data?.files?.original?.url
+      if (!url || !/^https:\/\//u.test(url)) throw new Error('رابط صوت السورة غير متاح')
+      writeMp3Cache(audioCacheKey, url)
+      return url
+    })()
+    audioUrlCache.set(cacheKey, pending)
+    void pending.catch(() => audioUrlCache.delete(cacheKey))
+  }
+  return pending
+}
+
+export function fetchSurahAudioUrl(surahNumber: number, edition: string) {
+  return getMp3QuranAudioUrl(surahNumber, edition)
+}
 
 async function getRangeTrack(surahNumber: number, edition: string): Promise<RangeTrack> {
-  const localAudioAvailable = hasBundledAudioForSurah(surahNumber, edition)
-  if (isSiteHostedEdition(edition) && !localAudioAvailable) {
-    throw new Error('ملف هذه السورة غير موجود ضمن ملفات الموقع')
-  }
-  if (!localAudioAvailable) throw new Error('ملف التلاوة غير موجود ضمن ملفات الموقع')
-  if (hasBundledTimingsForSurah(surahNumber, edition)) {
-    const paddedSurah = String(surahNumber).padStart(3, '0')
-    const response = await fetch(`/audio-timings/${edition}/${paddedSurah}.json`)
-    if (!response.ok) throw new Error('توقيت الآيات غير موجود في ملفات الموقع')
-    const payload = await response.json() as { data?: { ayahs?: AyahTiming[] } }
-    const ayahs = payload.data?.ayahs ?? []
-    if (!ayahs.length) throw new Error('توقيت الآيات غير متوفر لهذه السورة')
-    const track = { audioUrl: surahAudioUrl(surahNumber, edition), ayahs }
-    try { localStorage.setItem(`ward:range-track:${edition}:${surahNumber}`, JSON.stringify(track)) } catch { /* Local file remains the source of truth. */ }
-    return track
-  }
-
   const cacheKey = `ward:range-track:${edition}:${surahNumber}`
   try {
     const cached = localStorage.getItem(cacheKey)
     if (cached) {
       const parsed = JSON.parse(cached) as RangeTrack
-      if (parsed.audioUrl && Array.isArray(parsed.ayahs) && parsed.ayahs.length) {
-        return { ...parsed, audioUrl: localAudioAvailable ? surahAudioUrl(surahNumber, edition) : parsed.audioUrl }
+      if (normalizeHttpsUrl(parsed.audioUrl) === parsed.audioUrl && Array.isArray(parsed.ayahs) && parsed.ayahs.length) {
+        return parsed
       }
     }
   } catch { /* Storage may be disabled on managed devices. */ }
 
-  // MP3Quran's existing full-surah recording is seekable; use its timing data
-  // instead of waiting for a generated clip to be prepared on the server.
-  let recitationCode = mp3QuranRecitationCache[edition]
-  if (!recitationCode) {
-    const query = mp3QuranReciterSearch[edition]
-    if (!query) throw new Error('هذا القارئ غير متاح للتشغيل المحلي')
-    const recitersResponse = await fetch(`https://api.mp3quran.net/v4/reciters?q=${encodeURIComponent(query)}`)
-    if (!recitersResponse.ok) throw new Error('تعذّر البحث عن القارئ')
-    const recitersData = await recitersResponse.json() as { data?: { code: string }[] }
-    const reciterCode = recitersData.data?.[0]?.code
-    if (!reciterCode) throw new Error('القارئ غير متوفر لخدمة المقاطع')
-
-    const recitationQuery = new URLSearchParams({ reciter: reciterCode, riwayah: 'hafs_an_asim', has: 'ayah_timings', all: 'true' })
-    if (edition === 'ar.minshawi' || edition === 'ar.abdulbasit') recitationQuery.set('style', 'murattal')
-    const recitationsResponse = await fetch(`https://api.mp3quran.net/v4/recitations?${recitationQuery}`)
-    if (!recitationsResponse.ok) throw new Error('لا توجد بيانات توقيت لهذا القارئ')
-    const recitationsData = await recitationsResponse.json() as {
-      data?: { code: string; style?: string; has_ayah_timings?: boolean; coverage?: { surahs?: number[] }; riwayahs?: { code: string }[] }[]
-    }
-    const recitation = recitationsData.data?.find((item) =>
-      item.has_ayah_timings !== false && item.coverage?.surahs?.includes(surahNumber) &&
-      item.riwayahs?.some((riwayah) => riwayah.code === 'hafs_an_asim'),
-    ) ?? recitationsData.data?.find((item) => item.has_ayah_timings !== false && item.coverage?.surahs?.includes(surahNumber))
-    if (!recitation) throw new Error('لا يتوفر مدى متصل لهذه السورة عند هذا القارئ')
-    recitationCode = recitation.code
-    mp3QuranRecitationCache[edition] = recitationCode
-  }
-  const encodedCode = recitationCode.split('/').map(encodeURIComponent).join('/')
-  const apiBase = `https://api.mp3quran.net/v4/recitations/${encodedCode}/surahs/${surahNumber}`
-  const timingRequest = fetch(`${apiBase}/ayah-timings`).then(async (response) => {
-    if (!response.ok) throw new Error('توقيت الآيات غير متوفر لهذا القارئ')
-    const result = await response.json() as { data?: { ayahs?: AyahTiming[] } }
-    return result.data?.ayahs ?? []
-  })
-  const ayahs = await timingRequest
+  const recitationCode = await getMp3QuranRecitationCode(surahNumber, edition)
+  const apiBase = mp3QuranSurahEndpoint(recitationCode, surahNumber)
+  const [audioUrl, ayahs] = await Promise.all([
+    getMp3QuranAudioUrl(surahNumber, edition),
+    fetch(`${apiBase}/ayah-timings`).then(async (response) => {
+      if (!response.ok) throw new Error('توقيت الآيات غير متوفر لهذا القارئ')
+      const result = await response.json() as { data?: { ayahs?: AyahTiming[] } }
+      return result.data?.ayahs ?? []
+    }),
+  ])
   if (!ayahs.length) throw new Error('لم تُستلم توقيتات الآيات')
-  const track = { audioUrl: surahAudioUrl(surahNumber, edition), ayahs }
+  const track = { audioUrl, ayahs }
   try { localStorage.setItem(cacheKey, JSON.stringify(track)) } catch { /* In-memory playback still works. */ }
   return track
 }
@@ -250,10 +321,3 @@ export async function fetchAyahRangeSegment(surahNumber: number, fromAyah: numbe
   return { audioUrl: track.audioUrl, startMs: first[1], endMs: last[2], ayahs: selected }
 }
 
-export function surahAudioUrl(surahNumber: number, edition: string) {
-  const paddedSurah = String(surahNumber).padStart(3, '0')
-  if (hasBundledAudioForSurah(surahNumber, edition)) return `/audio/${edition}/${paddedSurah}.mp3`
-  throw new Error(isSiteHostedEdition(edition)
-    ? 'ملف هذه السورة غير موجود ضمن ملفات الموقع'
-    : 'ملف التلاوة غير مرفق بملفات الموقع')
-}

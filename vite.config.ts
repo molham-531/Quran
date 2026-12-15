@@ -1,15 +1,13 @@
 import { defineConfig } from 'vite'
 import { createHash } from 'node:crypto'
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 
 const projectRoot = dirname(fileURLToPath(import.meta.url))
-const audioPackRoot = resolve(projectRoot, 'audio-pack')
 const quranDataPath = resolve(projectRoot, 'quran-data.json')
-const audioReciters = ['ar.husary', 'ar.minshawi', 'ar.abdulbasit']
 
 type QuranSource = { surahs: ({ number: number; ayahs: unknown[] } & Record<string, unknown>)[] }
 
@@ -50,76 +48,10 @@ function quranDataPlugin(): Plugin {
   }
 }
 
-function audioPackIndex(subdirectory: 'timings' | 'audio') {
-  return Object.fromEntries(audioReciters.map((edition) => {
-    const directory = subdirectory === 'audio'
-      ? resolve(audioPackRoot, edition)
-      : resolve(audioPackRoot, 'timings', edition)
-    const pattern = subdirectory === 'audio' ? /^\d{3}\.mp3$/ : /^\d{3}\.json$/
-    const files = existsSync(directory)
-      ? readdirSync(directory).filter((fileName) => pattern.test(fileName)).map((fileName) => fileName.slice(0, 3)).sort()
-      : []
-    return [edition, files]
-  }))
-}
-
-function audioPackFiles() {
-  return audioReciters.flatMap((edition) => {
-    const directory = resolve(audioPackRoot, edition)
-    if (!existsSync(directory)) return []
-    return readdirSync(directory)
-      .filter((fileName) => /^\d{3}\.mp3$/.test(fileName))
-      .sort()
-      .map((fileName) => ({
-        sourcePath: resolve(directory, fileName),
-        fileName: `audio/${edition}/${fileName}`,
-      }))
-  })
-}
-
-function audioTimingFiles() {
-  return audioReciters.flatMap((edition) => {
-    const directory = resolve(audioPackRoot, 'timings', edition)
-    if (!existsSync(directory)) return []
-    return readdirSync(directory)
-      .filter((fileName) => /^\d{3}\.json$/.test(fileName))
-      .sort()
-      .map((fileName) => ({
-        sourcePath: resolve(directory, fileName),
-        fileName: `audio-timings/${edition}/${fileName}`,
-      }))
-  })
-}
-
 function offlineServiceWorker(): Plugin {
   return {
     name: 'ward-offline-service-worker',
-    configureServer(server) {
-      server.middlewares.use((request, response, next) => {
-        const pathname = request.url?.split('?')[0] ?? ''
-        const audioMatch = pathname.match(/^\/audio\/(ar\.(?:husary|minshawi|abdulbasit))\/(\d{3})\.mp3$/)
-        const timingMatch = pathname.match(/^\/audio-timings\/(ar\.(?:husary|minshawi|abdulbasit))\/(\d{3})\.json$/)
-        const match = audioMatch ?? timingMatch
-        if (!match) return next()
-        const [edition, fileName] = match.slice(1)
-        const filePath = resolve(audioPackRoot, audioMatch ? edition : 'timings', ...(audioMatch ? [] : [edition]), fileName + (audioMatch ? '.mp3' : '.json'))
-        if (!existsSync(filePath)) return next()
-        response.statusCode = 200
-        response.setHeader('Content-Type', audioMatch ? 'audio/mpeg' : 'application/json; charset=utf-8')
-        response.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
-        createReadStream(filePath).pipe(response)
-      })
-    },
-    config() {
-      return {
-        define: {
-          'import.meta.env.VITE_BUNDLED_AUDIO_FILES': JSON.stringify(audioPackIndex('audio')),
-          'import.meta.env.VITE_BUNDLED_AUDIO_TIMINGS': JSON.stringify(audioPackIndex('timings')),
-        },
-      }
-    },
     generateBundle(_options, bundle) {
-      const timingFiles = audioTimingFiles()
       const rootAssets = [
         'manifest.webmanifest',
         'apple-touch-icon.png',
@@ -135,14 +67,12 @@ function offlineServiceWorker(): Plugin {
         this.emitFile({ type: 'asset', fileName, source: readFileSync(resolve(projectRoot, fileName)) })
       }
       const bundledAssets = Object.values(bundle)
-        .filter((entry) => (entry.type === 'chunk' && !entry.isDynamicEntry) || (entry.type === 'asset' && entry.fileName !== 'index.html' && entry.fileName !== 'sw.js' && entry.fileName !== 'quran-data.json' && !entry.fileName.startsWith('audio/') && !entry.fileName.startsWith('quran/')))
+        .filter((entry) => (entry.type === 'chunk' && !entry.isDynamicEntry) || (entry.type === 'asset' && entry.fileName !== 'index.html' && entry.fileName !== 'sw.js' && entry.fileName !== 'quran-data.json' && !entry.fileName.startsWith('quran/')))
         .map((entry) => `/${entry.fileName}`)
-      const timingUrls = timingFiles.map(({ fileName }) => `/${fileName}`)
       const precache = [...new Set([
         '/',
         ...rootAssets.map((fileName) => `/${fileName}`),
         ...bundledAssets,
-        ...timingUrls,
       ])]
       const version = createHash('sha1').update(precache.join('|')).digest('hex').slice(0, 10)
       const source = `
@@ -209,13 +139,6 @@ self.addEventListener('fetch', (event) => {
 })
 `
       this.emitFile({ type: 'asset', fileName: 'sw.js', source })
-    },
-    closeBundle() {
-      for (const file of [...audioPackFiles(), ...audioTimingFiles()]) {
-        const target = resolve(projectRoot, 'dist', file.fileName)
-        mkdirSync(resolve(target, '..'), { recursive: true })
-        copyFileSync(file.sourcePath, target)
-      }
     },
   }
 }

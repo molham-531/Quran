@@ -79,7 +79,7 @@ export default function MemorizationPanel(props: Props) {
             {props.playing ? <><Headphones size={16} /> إيقاف التلاوة</> : props.preparing ? <><Headphones size={16} /> إلغاء التجهيز</> : <><Headphones size={16} /> تلاوة المدى المحدد</>}
           </button>
           <button className="button-secondary full-width" onClick={props.onPlaySurah}><Headphones size={15} /> استمع للسورة كاملة</button>
-          {props.siteAudioIncluded && <p className="offline-audio-note">تلاوات القراء المتاحة مرفقة بملفات الموقع وتعمل من نطاقه مباشرة.</p>}
+          {props.siteAudioIncluded && <p className="offline-audio-note">الصوت يُبث عند الطلب من مكتبة MP3Quran، ولا يحتاج تنزيل ملفات على جهازك.</p>}
           {props.audioAvailable && <div className="audio-cloud-card">
             <div className="audio-cloud-heading">
               <span className="audio-cloud-icon"><CloudDownload size={16} /></span>
