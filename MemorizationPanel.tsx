@@ -1,4 +1,4 @@
-import { BookOpen, Check, CircleHelp, CloudDownload, CloudOff, Eye, EyeOff, Headphones, LoaderCircle, Mic, MicOff, Repeat2, Sparkles, UserRound } from 'lucide-react'
+import { BookOpen, Check, CircleHelp, CloudDownload, CloudOff, Eye, EyeOff, Headphones, LoaderCircle, Mic, MicOff, Pause, Play, Repeat2, Sparkles, Square, UserRound } from 'lucide-react'
 import type { ViewMode } from './types'
 
 type AudioCloudState = 'guest' | 'checking' | 'available' | 'device' | 'cloud' | 'saving' | 'error' | 'too-large' | 'unavailable'
@@ -15,6 +15,7 @@ type Props = {
   reciter: string
   onReciter: (value: string) => void
   playing: boolean
+  playbackPaused: boolean
   preparing: boolean
   siteAudioIncluded: boolean
   audioSurahName: string
@@ -26,6 +27,7 @@ type Props = {
   onPlay: () => void
   onPlaySurah: () => void
   onStop: () => void
+  onTogglePause: () => void
   mask: 'all' | 'first' | 'random'
   onMask: (value: 'all' | 'first' | 'random') => void
   listening: boolean
@@ -75,9 +77,14 @@ export default function MemorizationPanel(props: Props) {
           <select id="repeat" value={props.repeat} onChange={(event) => props.onRepeat(Number(event.target.value))}>{[1, 2, 3, 5, 10].map((value) => <option key={value} value={value}>{value} {value === 1 ? 'مرة' : 'مرات'}</option>)}</select>
         </div>
         <div className="practice-actions">
-          <button className="button-primary full-width" onClick={props.playing || props.preparing ? props.onStop : props.onPlay}>
-            {props.playing ? <><Headphones size={16} /> إيقاف التلاوة</> : props.preparing ? <><Headphones size={16} /> إلغاء التجهيز</> : <><Headphones size={16} /> تلاوة المدى المحدد</>}
-          </button>
+          {props.playing || props.playbackPaused ? <>
+            <button className="button-primary full-width" onClick={props.onTogglePause}>
+              {props.playbackPaused ? <><Play size={16} /> استمرار التلاوة</> : <><Pause size={16} /> إيقاف مؤقت</>}
+            </button>
+            <button className="button-secondary full-width" onClick={props.onStop}><Square size={14} /> إيقاف التلاوة</button>
+          </> : <button className="button-primary full-width" onClick={props.preparing ? props.onStop : props.onPlay}>
+            {props.preparing ? <><Headphones size={16} /> إلغاء التجهيز</> : <><Headphones size={16} /> تلاوة المدى المحدد</>}
+          </button>}
           <button className="button-secondary full-width" onClick={props.onPlaySurah}><Headphones size={15} /> استمع للسورة كاملة</button>
           {props.siteAudioIncluded && <p className="offline-audio-note">الصوت يُبث عند الطلب من مكتبة MP3Quran، ولا يحتاج تنزيل ملفات على جهازك.</p>}
           {props.audioAvailable && <div className="audio-cloud-card">

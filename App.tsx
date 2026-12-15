@@ -334,6 +334,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [reciter, setReciter] = useState('ar.husary')
   const [playing, setPlaying] = useState(false)
   const [preparingAudio, setPreparingAudio] = useState(false)
+  const [playbackPaused, setPlaybackPaused] = useState(false)
   const [cloudSyncState, setCloudSyncState] = useState<'saved' | 'syncing' | 'offline'>(uid && !progressError ? 'saved' : 'offline')
   const [audioCloudState, setAudioCloudState] = useState<AccountAudioBadge>(uid ? 'checking' : 'guest')
   const [listenPromptAyah, setListenPromptAyah] = useState<Ayah | null>(null)
@@ -736,8 +737,19 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     accountAudioObjectUrl.current = null
     setPreparingAudio(false)
     setPlaying(false)
+    setPlaybackPaused(false)
     setActiveAudioAyah(null)
   }, [])
+
+  const togglePlaybackPause = () => {
+    const audio = audioRef.current
+    if (!audio) return
+    if (audio.paused) {
+      void audio.play().catch(() => showToast('تعذّر استكمال التلاوة.'))
+    } else {
+      audio.pause()
+    }
+  }
 
   const startTimedRangePlayback = useCallback((surah: number, fromAyah: number, toAyah: number, edition: string, items: Ayah[], repeats: number) => {
     stopPlayback()
@@ -762,6 +774,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       accountAudioObjectUrl.current = null
       setPreparingAudio(false)
       setPlaying(false)
+      setPlaybackPaused(false)
       setActiveAudioAyah(null)
       audioRef.current = null
       showToast(message)
@@ -775,6 +788,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       accountAudioObjectUrl.current = null
       setPreparingAudio(false)
       setPlaying(false)
+      setPlaybackPaused(false)
       setActiveAudioAyah(null)
     }
     const startAtRange = () => {
@@ -788,10 +802,11 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       })
     }
     audio.onloadedmetadata = () => { metadataReady = true; startAtRange() }
-    audio.onplaying = () => { setPreparingAudio(false); setPlaying(true) }
+    audio.onplaying = () => { setPreparingAudio(false); setPlaying(true); setPlaybackPaused(false) }
     audio.onpause = () => {
       if (run !== playbackRun.current || audio.ended) return
       setPlaying(false)
+      setPlaybackPaused(true)
       setActiveAudioAyah(null)
     }
     audio.onended = () => {
@@ -866,6 +881,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     setPreparingAudio(true)
     setActiveAudioAyah(null)
     setPlaying(false)
+    setPlaybackPaused(false)
     let playbackTimings: [number, number, number][] = []
     let playbackAyahs: Ayah[] = []
     const syncActiveAyah = () => {
@@ -875,10 +891,14 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       const activeAyah = active && playbackAyahs.find((ayah) => ayah.numberInSurah === active[0])
       setActiveAudioAyah(activeAyah?.number ?? null)
     }
-    audio.onplaying = () => { setPreparingAudio(false); setPlaying(true); syncActiveAyah() }
+    audio.onplaying = () => { setPreparingAudio(false); setPlaying(true); setPlaybackPaused(false); syncActiveAyah() }
     audio.ontimeupdate = syncActiveAyah
     audio.onpause = () => {
-      if (run === playbackRun.current && !audio.ended) setActiveAudioAyah(null)
+      if (run === playbackRun.current && !audio.ended) {
+        setPlaying(false)
+        setPlaybackPaused(true)
+        setActiveAudioAyah(null)
+      }
     }
     audio.onended = () => {
       if (run !== playbackRun.current) return
@@ -887,6 +907,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       accountAudioObjectUrl.current = null
       setPreparingAudio(false)
       setPlaying(false)
+      setPlaybackPaused(false)
       setActiveAudioAyah(null)
     }
     audio.onerror = () => {
@@ -896,6 +917,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       accountAudioObjectUrl.current = null
       setPreparingAudio(false)
       setPlaying(false)
+      setPlaybackPaused(false)
       showToast('تعذّر فتح ملف صوت السورة.')
     }
     void fetchSurahAyahs(surahNumber).then(({ ayahs: data }) => {
@@ -925,6 +947,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
         audioRef.current = null
         setPreparingAudio(false)
         setPlaying(false)
+        setPlaybackPaused(false)
         showToast('تعذّر فتح ملف صوت السورة.')
       })
     }
@@ -946,6 +969,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       accountAudioObjectUrl.current = null
       setPreparingAudio(false)
       setPlaying(false)
+      setPlaybackPaused(false)
       showToast('تعذّر تحميل ملف التلاوة. تحقق من اتصال الموقع ثم أعد المحاولة.')
     })
   }
@@ -1415,10 +1439,10 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
             mode={viewMode} onMode={setViewMode} start={rangeStart} end={rangeEnd} max={maxAyah}
             onRange={changePracticeRange}
             repeat={repeatCount} onRepeat={setRepeatCount} reciter={reciter} onReciter={setReciter}
-            playing={playing} preparing={preparingAudio} siteAudioIncluded={hasExternalAudio()}
+            playing={playing} playbackPaused={playbackPaused} preparing={preparingAudio} siteAudioIncluded={hasExternalAudio()}
             audioSurahName={currentSurah?.name ?? ''} audioAvailable={hasExternalAudioForSurah(surahNumber, reciter)}
             signedIn={Boolean(uid)} audioCloudState={audioCloudState} onSaveAudio={() => void saveCurrentAudioToAccount()} onSignIn={onSignIn}
-            onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
+            onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} onTogglePause={togglePlaybackPause} mask={maskMode} onMask={setMaskMode}
             listening={listening} onListen={() => void startListening()} onListenOnline={() => void startListening(true)} transcript={transcript} spokenWords={spokenWords} speechError={speechError} speechRemoteAvailable={speechRemoteAvailable}
           />}
         </div>
