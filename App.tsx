@@ -759,6 +759,11 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     }
     audio.onloadedmetadata = () => { metadataReady = true; startAtRange() }
     audio.onplaying = () => { setPreparingAudio(false); setPlaying(true) }
+    audio.onpause = () => {
+      if (run !== playbackRun.current || audio.ended) return
+      setPlaying(false)
+      setActiveAudioAyah(null)
+    }
     audio.onended = () => {
       if (run !== playbackRun.current) return
       finish()
@@ -1037,6 +1042,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     if (hasLocalControl) {
       recognition.processLocally = !useOnline
     }
+    if (playing || preparingAudio) stopPlayback()
     speechRef.current = recognition
     recognition.lang = 'ar-EG'
     recognition.continuous = true
@@ -1270,7 +1276,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
                     </div>
                   </section>}
                   <span
-                    className={`ayah-run ${isCurrent ? 'ayah-selected' : ''} ${inPracticeRange ? 'ayah-in-range' : ''} ${activeAudioAyah === ayah.number ? 'ayah-playing' : ''}`}
+                    className={`ayah-run ${isCurrent ? 'ayah-selected' : ''} ${inPracticeRange ? 'ayah-in-range' : ''} ${playing && !listening && viewMode !== 'selftest' && activeAudioAyah === ayah.number ? 'ayah-playing' : ''}`}
                     data-ayah-global={ayah.number}
                     onPointerDown={(event) => beginAyahLongPress(ayah, event)}
                     onPointerMove={moveAyahLongPress}
