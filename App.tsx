@@ -2,11 +2,11 @@ import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties,
 import {
   ArrowDown, ArrowLeft, ArrowRight, Bookmark, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight,
   CircleHelp, Clock3, Cloud, CloudOff, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
-  Moon, Palette, Search, Sun, X,
+  Moon, Palette, Search, Sun, UserRound, X,
 } from 'lucide-react'
-import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, hasBundledAudioPack, primeRangeTrack, searchQuran, surahAudioUrl } from './api'
+import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAyahs, fetchSurahs, fetchTafsir, hasBundledAudioForSurah, hasSiteHostedAudio, isSiteHostedEdition, primeRangeTrack, searchQuran, surahAudioUrl } from './api'
 import type { Ayah, BrowseMode, SurahMeta, TajweedRule, ViewMode } from './types'
-import { getAccountAudioUrl, loadAccountAudioTrack, saveAccountAudioTrack, saveUserProgress, type SavedProgress } from './firebase'
+import type { SavedProgress } from './firebase'
 import { fallbackSurahs, sampleAyahs, tajweedRules } from './data'
 import { normalizeArabic, tajweedWords } from './tajweed'
 import AyahText from './AyahText'
@@ -119,9 +119,10 @@ function compareRecitation(targetAyahs: Ayah[], transcript: string) {
   return { marks, spokenWords }
 }
 
-type AppProps = { uid: string; userLabel: string; initialProgress: SavedProgress; progressError: boolean; onSignOut: () => void }
+type AccountAudioBadge = 'guest' | 'checking' | 'available' | 'device' | 'cloud' | 'saving' | 'error' | 'too-large' | 'unavailable'
+type AppProps = { uid: string | null; userLabel: string; initialProgress: SavedProgress; progressError: boolean; onSignIn: () => void; onSignOut: () => void }
 
-export default function App({ uid, userLabel, initialProgress, progressError, onSignOut }: AppProps) {
+export default function App({ uid, userLabel, initialProgress, progressError, onSignIn, onSignOut }: AppProps) {
   const savedInitial = initialProgress
   const lastRead = savedInitial.lastRead
   const [surahs, setSurahs] = useState<SurahMeta[]>(fallbackSurahs)
@@ -157,7 +158,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [reciter, setReciter] = useState('ar.husary')
   const [playing, setPlaying] = useState(false)
   const [preparingAudio, setPreparingAudio] = useState(false)
-  const [cloudSyncState, setCloudSyncState] = useState<'saved' | 'syncing' | 'offline'>(progressError ? 'offline' : 'saved')
+  const [cloudSyncState, setCloudSyncState] = useState<'saved' | 'syncing' | 'offline'>(uid && !progressError ? 'saved' : 'offline')
+  const [audioCloudState, setAudioCloudState] = useState<AccountAudioBadge>(uid ? 'checking' : 'guest')
   const [listenPromptAyah, setListenPromptAyah] = useState<Ayah | null>(null)
   const [reciterPickerAyah, setReciterPickerAyah] = useState<Ayah | null>(null)
   const [activeAudioAyah, setActiveAudioAyah] = useState<number | null>(null)
@@ -175,6 +177,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const rootRef = useRef<HTMLDivElement>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const playbackRun = useRef(0)
+  const accountTrackSync = useRef(new Set<string>())
   const speechRef = useRef<any>(null)
   const revealTimers = useRef<Record<string, number>>({})
   const searchTimer = useRef<number | undefined>(undefined)
@@ -202,10 +205,22 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   }, [])
 
   const getAccountTrack = useCallback(async (surah: number, edition: string) => {
-    const savedTrack = hasBundledAudioPack() ? null : await loadAccountAudioTrack(uid, edition, surah)
-    if (savedTrack) primeRangeTrack(surah, edition, savedTrack)
+    const localAudioIncluded = hasBundledAudioForSurah(surah, edition)
+    const savedTrack = uid && !localAudioIncluded
+      ? await import('./firebase').then(({ loadAccountAudioTrack }) => loadAccountAudioTrack(uid, edition, surah))
+      : null
+    if (savedTrack) {
+      primeRangeTrack(surah, edition, savedTrack)
+      return savedTrack
+    }
     const track = await fetchAyahRangeTrack(surah, edition)
-    if (!savedTrack && !hasBundledAudioPack()) void saveAccountAudioTrack(uid, edition, surah, track).catch(() => undefined)
+    const accountTrackKey = `${edition}:${surah}`
+    if (uid && !accountTrackSync.current.has(accountTrackKey)) {
+      accountTrackSync.current.add(accountTrackKey)
+      void import('./firebase').then(async ({ loadAccountAudioTrack, saveAccountAudioTrack }) => {
+        if (!await loadAccountAudioTrack(uid, edition, surah)) await saveAccountAudioTrack(uid, edition, surah, track)
+      }).catch(() => accountTrackSync.current.delete(accountTrackKey))
+    }
     return track
   }, [uid])
 
@@ -213,6 +228,40 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     await getAccountTrack(surah, edition)
     return fetchAyahRangeSegment(surah, from, to, edition)
   }, [getAccountTrack])
+
+  useEffect(() => {
+    if (!uid) { setAudioCloudState('guest'); return }
+    if (!hasBundledAudioForSurah(surahNumber, reciter)) { setAudioCloudState('unavailable'); return }
+    let active = true
+    setAudioCloudState('checking')
+    void import('./firebase').then(({ getAccountAudioState }) => getAccountAudioState(uid, surahNumber, reciter))
+      .then((state) => { if (active) setAudioCloudState(state === 'none' ? 'available' : state) })
+      .catch(() => { if (active) setAudioCloudState('available') })
+    return () => { active = false }
+  }, [uid, surahNumber, reciter])
+
+  const saveCurrentAudioToAccount = async () => {
+    if (!uid) { onSignIn(); return }
+    if (!hasBundledAudioForSurah(surahNumber, reciter)) {
+      showToast('تلاوة هذا القارئ غير متاحة للحفظ حاليًا.')
+      return
+    }
+    setAudioCloudState('saving')
+    try {
+      const { saveAudioForAccount } = await import('./firebase')
+      await saveAudioForAccount(uid, surahAudioUrl(surahNumber, reciter), surahNumber, reciter)
+      setAudioCloudState('cloud')
+      showToast(`حُفظت تلاوة سورة ${currentSurah?.name} للقارئ في حسابك.`)
+    } catch (error) {
+      if ((error as { code?: string })?.code === 'storage/file-too-large') {
+        setAudioCloudState('too-large')
+        showToast('هذا الملف أكبر من حد التخزين السحابي المتاح.')
+      } else {
+        setAudioCloudState('error')
+        showToast('تعذّر حفظ الصوت سحابيًا. تحقق من اتصالك وإعدادات التخزين.')
+      }
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -280,10 +329,16 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       ayahs: savedAyahs,
       lastRead: { browseMode, browseId, surah: surahNumber, ayah: selectedAyah },
     }
-    try { localStorage.setItem(`ward:progress:${uid}`, JSON.stringify(saved)) } catch { /* The cloud copy remains authoritative. */ }
+    const progressKey = uid ? `ward:progress:${uid}` : 'ward:progress:guest'
+    try { localStorage.setItem(progressKey, JSON.stringify(saved)) } catch { /* Local progress is optional when storage is full. */ }
+    if (!uid) {
+      setCloudSyncState('offline')
+      return
+    }
     setCloudSyncState('syncing')
     const timer = window.setTimeout(() => {
-      void saveUserProgress(uid, saved).then(() => setCloudSyncState('saved')).catch(() => setCloudSyncState('offline'))
+      void import('./firebase').then(({ saveUserProgress }) => saveUserProgress(uid, saved))
+        .then(() => setCloudSyncState('saved')).catch(() => setCloudSyncState('offline'))
     }, 650)
     return () => window.clearTimeout(timer)
   }, [uid, savedAyahs, browseMode, browseId, surahNumber, selectedAyah])
@@ -480,7 +535,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     stopPlayback()
     const run = ++playbackRun.current
     const audio = new Audio()
-    audio.preload = 'auto'
+    audio.preload = 'metadata'
     audioRef.current = audio
     setPreparingAudio(true)
     setPlaying(false)
@@ -544,13 +599,25 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       }
     }
     audio.onerror = () => fail('ملف التلاوة غير متاح من ملفات الموقع.')
+    const localAudioIncluded = hasBundledAudioForSurah(surah, edition)
+    if (localAudioIncluded) {
+      audio.src = surahAudioUrl(surah, edition)
+      audio.load()
+    }
 
     void getAccountSegment(surah, fromAyah, toAyah, edition).then(async (data) => {
       if (run !== playbackRun.current) return
       segment = data
-      audio.src = hasBundledAudioPack() ? data.audioUrl : (await getAccountAudioUrl(uid, surah, edition)) ?? data.audioUrl
+      const cloudUrl = uid && !localAudioIncluded
+        ? await import('./firebase').then(({ getAccountAudioUrl }) => getAccountAudioUrl(uid, surah, edition))
+        : null
+      const targetUrl = localAudioIncluded ? data.audioUrl : cloudUrl ?? data.audioUrl
+      const absoluteTargetUrl = new URL(targetUrl, window.location.href).href
+      if (audio.src !== absoluteTargetUrl) {
+        audio.src = targetUrl
+        audio.load()
+      }
       if (run !== playbackRun.current) return
-      audio.load()
       if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) { metadataReady = true; startAtRange() }
     }).catch(() => {
       if (run !== playbackRun.current) return
@@ -579,7 +646,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     stopPlayback()
     const run = ++playbackRun.current
     const audio = new Audio()
-    audio.preload = 'auto'
+    audio.preload = 'metadata'
     audioRef.current = audio
     setPreparingAudio(true)
     setActiveAudioAyah(null)
@@ -598,7 +665,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       setPlaying(false)
       showToast('تعذّر فتح ملف صوت السورة.')
     }
-    if (hasBundledAudioPack()) {
+    if (hasBundledAudioForSurah(surahNumber, reciter)) {
       audio.src = surahAudioUrl(surahNumber, reciter)
       audio.load()
       void audio.play().catch(() => {
@@ -610,9 +677,40 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       })
       return
     }
+    if (isSiteHostedEdition(reciter) && !uid) {
+      audioRef.current = null
+      setPreparingAudio(false)
+      showToast('تلاوة هذه السورة غير موجودة ضمن ملفات الموقع.')
+      return
+    }
+    if (isSiteHostedEdition(reciter) && uid) {
+      void import('./firebase').then(({ getAccountAudioUrl }) => getAccountAudioUrl(uid, surahNumber, reciter)).then((url) => {
+        if (run !== playbackRun.current) return
+        if (!url) throw new Error('audio-not-saved')
+        audio.src = url
+        audio.load()
+        void audio.play().catch(() => {
+          if (run !== playbackRun.current) return
+          audioRef.current = null
+          setPreparingAudio(false)
+          setPlaying(false)
+          showToast('المتصفح منع تشغيل الصوت. اضغط الاستماع مرة أخرى.')
+        })
+      }).catch(() => {
+        if (run !== playbackRun.current) return
+        audioRef.current = null
+        setPreparingAudio(false)
+        setPlaying(false)
+        showToast('لا توجد نسخة محفوظة من صوت هذه السورة في حسابك بعد.')
+      })
+      return
+    }
     void getAccountSegment(surahNumber, 1, maxAyah, reciter).then(async (track) => {
       if (run !== playbackRun.current) return
-      audio.src = hasBundledAudioPack() ? track.audioUrl : (await getAccountAudioUrl(uid, surahNumber, reciter)) ?? track.audioUrl
+      const cloudUrl = uid
+        ? await import('./firebase').then(({ getAccountAudioUrl }) => getAccountAudioUrl(uid, surahNumber, reciter))
+        : null
+      audio.src = hasBundledAudioForSurah(surahNumber, reciter) ? track.audioUrl : cloudUrl ?? track.audioUrl
       if (run !== playbackRun.current) return
       audio.load()
       void audio.play().catch(() => {
@@ -889,14 +987,29 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
             <button className="icon-button theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-label={theme === 'light' ? 'تفعيل الوضع الداكن' : 'تفعيل الوضع الفاتح'}>{theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}</button>
             <PwaInstallButton />
             <button className="icon-button" onClick={toggleFocusMode} aria-label="وضع القراءة المركزة"><Maximize2 size={17} /></button>
-            <div className={`account-sync ${cloudSyncState}`} title={cloudSyncState === 'saved' ? 'الحفظ متزامن مع حسابك' : cloudSyncState === 'syncing' ? 'جارٍ مزامنة الحفظ' : 'الحفظ على الجهاز؛ تعذرت المزامنة مؤقتًا'}>{cloudSyncState === 'offline' ? <CloudOff size={14} /> : <Cloud size={14} />}</div>
-            <button className="icon-button account-signout" onClick={onSignOut} title={`تسجيل الخروج من ${userLabel}`} aria-label="تسجيل الخروج"><LogOut size={16} /><span>{userLabel}</span></button>
+            {uid ? <>
+              <div className={`account-sync ${cloudSyncState}`} title={cloudSyncState === 'saved' ? 'الحفظ متزامن مع حسابك' : cloudSyncState === 'syncing' ? 'جارٍ مزامنة الحفظ' : 'الحفظ على الجهاز؛ تعذرت المزامنة مؤقتًا'}>{cloudSyncState === 'offline' ? <CloudOff size={14} /> : <Cloud size={14} />}</div>
+              <button className="icon-button account-signout" onClick={onSignOut} title={`تسجيل الخروج من ${userLabel}`} aria-label="تسجيل الخروج"><LogOut size={16} /><span>{userLabel}</span></button>
+            </> : <button className="account-signin button-primary" onClick={onSignIn} title="تسجيل الدخول لمزامنة تقدمك وحفظ الصوت"><UserRound size={16} /><span>مزامنة حسابي</span></button>}
           </div>
         </header>
         <div className="breadcrumb-bar">
           <div className="breadcrumbs"><span>الرئيسية</span><ChevronLeft size={14} /><span className="breadcrumb-current">المصحف المجوّد</span></div>
           <div className="daily-verse"><span className="live-dot" /> وِردك اليومي يبدأ بخطوة</div>
         </div>
+        <section className="welcome-hero" aria-label="مرحبًا بك في وِرد">
+          <div className="welcome-copy">
+            <span className="hero-kicker"><BookOpen size={14} /> قراءة مفتوحة للجميع</span>
+            <h1>وِردٌ من القرآن، يرافق يومك</h1>
+            <p>اقرأ على مهل، وتابع آخر موضع لك. دخولك اختياري للمزامنة وحفظ التلاوات في حسابك.</p>
+            <button className="hero-cta" onClick={() => document.querySelector('.mushaf-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>ابدأ القراءة <ArrowDown size={15} /></button>
+          </div>
+          <div className="hero-ornament" aria-hidden="true">
+            <span className="hero-rosette">۞</span>
+            <strong>وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا</strong>
+            <small>القراءة بهدوء.. آيةً آية</small>
+          </div>
+        </section>
       </>}
 
       {isFocusMode && <div className={`floating-reader-bar ${floatingVisible ? 'visible' : ''}`}>
@@ -1047,7 +1160,9 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
             mode={viewMode} onMode={setViewMode} start={rangeStart} end={rangeEnd} max={maxAyah}
             onRange={changePracticeRange}
             repeat={repeatCount} onRepeat={setRepeatCount} reciter={reciter} onReciter={setReciter}
-            playing={playing} preparing={preparingAudio} offlineAudioIncluded={hasBundledAudioPack()}
+            playing={playing} preparing={preparingAudio} siteAudioIncluded={hasSiteHostedAudio()}
+            audioSurahName={currentSurah?.name ?? ''} audioAvailable={hasBundledAudioForSurah(surahNumber, reciter)}
+            signedIn={Boolean(uid)} audioCloudState={audioCloudState} onSaveAudio={() => void saveCurrentAudioToAccount()} onSignIn={onSignIn}
             onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} mask={maskMode} onMask={setMaskMode}
             listening={listening} onListen={() => void startListening()} onListenOnline={() => void startListening(true)} transcript={transcript} spokenWords={spokenWords} speechError={speechError} speechRemoteAvailable={speechRemoteAvailable}
           />}

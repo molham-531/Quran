@@ -2,10 +2,11 @@ import type { ApiEnvelope, Ayah, SurahMeta } from './types'
 import { normalizeArabic } from './tajweed'
 
 const API = 'https://api.alquran.cloud/v1'
-const CDN = 'https://cdn.islamic.network/quran'
 type LocalSurah = SurahMeta & { ayahs: Ayah[] }
 type LocalQuran = { surahs: LocalSurah[] }
 let localQuranPromise: Promise<LocalQuran> | null = null
+let surahCatalogPromise: Promise<SurahMeta[]> | null = null
+const localSurahPromises = new Map<number, Promise<LocalSurah>>()
 
 function loadLocalQuran(signal?: AbortSignal): Promise<LocalQuran> {
   if (!localQuranPromise) {
@@ -59,21 +60,40 @@ async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export async function fetchSurahs(signal?: AbortSignal): Promise<SurahMeta[]> {
-  const quran = await loadLocalQuran(signal)
-  return quran.surahs.map(({ ayahs, ...surah }) => ({ ...surah, numberOfAyahs: ayahs.length }))
+  if (!surahCatalogPromise) {
+    surahCatalogPromise = fetch('/quran/index.json')
+      .then((response) => {
+        if (!response.ok) throw new Error(`فهرس المصحف المحلي غير متاح (${response.status})`)
+        return response.json() as Promise<SurahMeta[]>
+      })
+      .catch((error: unknown) => {
+        surahCatalogPromise = null
+        throw error
+      })
+  }
+  if (signal?.aborted) throw new DOMException('تم إلغاء الطلب', 'AbortError')
+  const surahs = await surahCatalogPromise
+  if (signal?.aborted) throw new DOMException('تم إلغاء الطلب', 'AbortError')
+  return surahs
 }
 
 export async function fetchSurahAyahs(surahNumber: number, signal?: AbortSignal) {
-  const quran = await loadLocalQuran(signal)
-  const surah = quran.surahs.find((item) => item.number === surahNumber)
-  if (!surah) throw new Error('السورة المطلوبة غير موجودة')
-  const metadata: SurahMeta = {
-    number: surah.number,
-    name: surah.name,
-    englishName: surah.englishName,
-    revelationType: surah.revelationType,
-    numberOfAyahs: surah.ayahs.length,
+  if (!Number.isInteger(surahNumber) || surahNumber < 1 || surahNumber > 114) throw new Error('السورة المطلوبة غير موجودة')
+  let surahPromise = localSurahPromises.get(surahNumber)
+  if (!surahPromise) {
+    const paddedNumber = String(surahNumber).padStart(3, '0')
+    surahPromise = fetch(`/quran/surahs/${paddedNumber}.json`)
+      .then((response) => {
+        if (!response.ok) throw new Error(`بيانات السورة غير متاحة (${response.status})`)
+        return response.json() as Promise<LocalSurah>
+      })
+    localSurahPromises.set(surahNumber, surahPromise)
+    void surahPromise.catch(() => localSurahPromises.delete(surahNumber))
   }
+  if (signal?.aborted) throw new DOMException('تم إلغاء الطلب', 'AbortError')
+  const surah = await surahPromise
+  if (signal?.aborted) throw new DOMException('تم إلغاء الطلب', 'AbortError')
+  const metadata: SurahMeta = { ...surah, numberOfAyahs: surah.ayahs.length }
   return { number: surah.number, name: surah.name, ayahs: surah.ayahs.map((ayah) => ({ ...ayah, surah: metadata })) }
 }
 
@@ -102,17 +122,31 @@ export async function searchQuran(query: string, signal?: AbortSignal): Promise<
     .slice(0, 100) as (Ayah & { surah: SurahMeta })[] }
 }
 
-export function ayahAudioUrl(ayahNumber: number, edition: string) {
-  return `${CDN}/audio/128/${edition}/${ayahNumber}.mp3`
+const bundledAudioFiles = import.meta.env.VITE_BUNDLED_AUDIO_FILES as unknown as Record<string, string[]>
+const bundledAudioTimings = import.meta.env.VITE_BUNDLED_AUDIO_TIMINGS as unknown as Record<string, string[]>
+const siteHostedEditions = new Set(['ar.husary', 'ar.minshawi', 'ar.abdulbasit'])
+
+export function isSiteHostedEdition(edition: string) {
+  return siteHostedEditions.has(edition)
 }
 
-export function hasBundledAudioPack() {
-  return import.meta.env.VITE_OFFLINE_AUDIO_PACK === 'true'
+export function hasSiteHostedAudio() {
+  return Object.values(bundledAudioFiles).some((surahs) => surahs.length > 0)
+}
+
+export function hasBundledAudioForSurah(surahNumber: number, edition: string) {
+  const paddedSurah = String(surahNumber).padStart(3, '0')
+  return bundledAudioFiles[edition]?.includes(paddedSurah) ?? false
+}
+
+function hasBundledTimingsForSurah(surahNumber: number, edition: string) {
+  const paddedSurah = String(surahNumber).padStart(3, '0')
+  return bundledAudioTimings[edition]?.includes(paddedSurah) ?? false
 }
 
 const mp3QuranReciterSearch: Record<string, string> = {
   'ar.minshawi': 'minshawi',
-  'ar.alafasy': 'alafasy',
+  'ar.abdulbasit': 'abdulbasit',
 }
 const mp3QuranRecitationCache: Record<string, string> = { 'ar.husary': 'mahmoud-husary/r1' }
 type AyahTiming = [number, number, number]
@@ -121,7 +155,12 @@ type AyahRangeSegment = { audioUrl: string; startMs: number; endMs: number; ayah
 const rangeTrackCache = new Map<string, Promise<RangeTrack>>()
 
 async function getRangeTrack(surahNumber: number, edition: string): Promise<RangeTrack> {
-  if (hasBundledAudioPack()) {
+  const localAudioAvailable = hasBundledAudioForSurah(surahNumber, edition)
+  if (isSiteHostedEdition(edition) && !localAudioAvailable) {
+    throw new Error('ملف هذه السورة غير موجود ضمن ملفات الموقع')
+  }
+  if (!localAudioAvailable) throw new Error('ملف التلاوة غير موجود ضمن ملفات الموقع')
+  if (hasBundledTimingsForSurah(surahNumber, edition)) {
     const paddedSurah = String(surahNumber).padStart(3, '0')
     const response = await fetch(`/audio-timings/${edition}/${paddedSurah}.json`)
     if (!response.ok) throw new Error('توقيت الآيات غير موجود في ملفات الموقع')
@@ -139,7 +178,7 @@ async function getRangeTrack(surahNumber: number, edition: string): Promise<Rang
     if (cached) {
       const parsed = JSON.parse(cached) as RangeTrack
       if (parsed.audioUrl && Array.isArray(parsed.ayahs) && parsed.ayahs.length) {
-        return { ...parsed, audioUrl: hasBundledAudioPack() ? surahAudioUrl(surahNumber, edition) : parsed.audioUrl }
+        return { ...parsed, audioUrl: localAudioAvailable ? surahAudioUrl(surahNumber, edition) : parsed.audioUrl }
       }
     }
   } catch { /* Storage may be disabled on managed devices. */ }
@@ -156,7 +195,9 @@ async function getRangeTrack(surahNumber: number, edition: string): Promise<Rang
     const reciterCode = recitersData.data?.[0]?.code
     if (!reciterCode) throw new Error('القارئ غير متوفر لخدمة المقاطع')
 
-    const recitationsResponse = await fetch(`https://api.mp3quran.net/v4/recitations?reciter=${encodeURIComponent(reciterCode)}&riwayah=hafs_an_asim&has=ayah_timings&all=true`)
+    const recitationQuery = new URLSearchParams({ reciter: reciterCode, riwayah: 'hafs_an_asim', has: 'ayah_timings', all: 'true' })
+    if (edition === 'ar.minshawi' || edition === 'ar.abdulbasit') recitationQuery.set('style', 'murattal')
+    const recitationsResponse = await fetch(`https://api.mp3quran.net/v4/recitations?${recitationQuery}`)
     if (!recitationsResponse.ok) throw new Error('لا توجد بيانات توقيت لهذا القارئ')
     const recitationsData = await recitationsResponse.json() as {
       data?: { code: string; style?: string; has_ayah_timings?: boolean; coverage?: { surahs?: number[] }; riwayahs?: { code: string }[] }[]
@@ -171,23 +212,14 @@ async function getRangeTrack(surahNumber: number, edition: string): Promise<Rang
   }
   const encodedCode = recitationCode.split('/').map(encodeURIComponent).join('/')
   const apiBase = `https://api.mp3quran.net/v4/recitations/${encodedCode}/surahs/${surahNumber}`
-  const audioRequest = edition === 'ar.husary'
-    ? Promise.resolve({ url: surahAudioUrl(surahNumber, edition) })
-    : fetch(apiBase).then(async (response) => {
-      if (!response.ok) throw new Error('تعذّر تحميل ملف السورة')
-      const result = await response.json() as { data?: { files?: { original?: { url?: string } } } }
-      const url = result.data?.files?.original?.url
-      if (!url) throw new Error('رابط تلاوة السورة غير متوفر')
-      return { url }
-    })
   const timingRequest = fetch(`${apiBase}/ayah-timings`).then(async (response) => {
     if (!response.ok) throw new Error('توقيت الآيات غير متوفر لهذا القارئ')
     const result = await response.json() as { data?: { ayahs?: AyahTiming[] } }
     return result.data?.ayahs ?? []
   })
-  const [audio, ayahs] = await Promise.all([audioRequest, timingRequest])
+  const ayahs = await timingRequest
   if (!ayahs.length) throw new Error('لم تُستلم توقيتات الآيات')
-  const track = { audioUrl: audio.url, ayahs }
+  const track = { audioUrl: surahAudioUrl(surahNumber, edition), ayahs }
   try { localStorage.setItem(cacheKey, JSON.stringify(track)) } catch { /* In-memory playback still works. */ }
   return track
 }
@@ -220,10 +252,8 @@ export async function fetchAyahRangeSegment(surahNumber: number, fromAyah: numbe
 
 export function surahAudioUrl(surahNumber: number, edition: string) {
   const paddedSurah = String(surahNumber).padStart(3, '0')
-  if (hasBundledAudioPack()) return `/audio/${edition}/${paddedSurah}.mp3`
-  if (edition === 'ar.husary') {
-    return `https://cdn.mp3quran.net/audio/mahmoud-husary/r1/${paddedSurah}.mp3`
-  }
-  const surahEdition = edition === 'ar.minshawi' ? 'ar.muhammadsiddiqalminshawimujawwad' : edition
-  return `${CDN}/audio-surah/128/${surahEdition}/${surahNumber}.mp3`
+  if (hasBundledAudioForSurah(surahNumber, edition)) return `/audio/${edition}/${paddedSurah}.mp3`
+  throw new Error(isSiteHostedEdition(edition)
+    ? 'ملف هذه السورة غير موجود ضمن ملفات الموقع'
+    : 'ملف التلاوة غير مرفق بملفات الموقع')
 }

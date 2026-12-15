@@ -1,13 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { ArrowRight, BookOpen, Eye, EyeOff, LoaderCircle, LogIn, Mail, ShieldCheck } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowRight, Eye, EyeOff, LoaderCircle, LogIn, Mail, ShieldCheck } from 'lucide-react'
 import App from './App'
-import {
-  firebaseAuth, firebaseConfigured, GoogleAuthProvider,
-  keepAuthOnDevice, loadUserProgress, missingFirebaseConfig, onAuthStateChanged,
-  createUserWithEmailAndPassword, reload, sendEmailVerification, sendPasswordResetEmail,
-  signInWithEmailAndPassword, signInWithPopup, signInWithRedirect,
-  signOut, type SavedProgress, type User,
-} from './firebase'
+import type { SavedProgress, User } from './firebase'
 
 type AuthFlow = 'login' | 'signup' | 'reset'
 
@@ -33,26 +27,7 @@ function authMessage(error: unknown) {
   return messages[code] ?? (error instanceof Error ? error.message : 'تعذّر إتمام الطلب. تحقق من إعدادات Firebase.')
 }
 
-function FirebaseSetupNotice() {
-  return (
-    <main className="auth-page" dir="rtl">
-      <section className="auth-card setup-card">
-        <div className="auth-mark"><BookOpen size={25} /></div>
-        <span className="eyebrow">تهيئة مرة واحدة</span>
-        <h1>اربط وِرد بمشروع Firebase</h1>
-        <p>لا يمكن فتح المصحف قبل إعداد مشروع Firebase. أضف القيم التالية في ملف <bdi dir="ltr">.env</bdi> ثم أعد تشغيل التطبيق:</p>
-        <ul className="firebase-config-list" dir="ltr">{missingFirebaseConfig.map((field) => <li key={field}>VITE_FIREBASE_{field.replace(/[A-Z]/gu, (letter) => `_${letter}`).toUpperCase()}</li>)}</ul>
-        <p className="auth-footnote">دليل الإعداد وقواعد حماية Firestore وStorage موجود في <bdi dir="ltr">FIREBASE_SETUP.md</bdi>.</p>
-      </section>
-    </main>
-  )
-}
-
-function LoadingGate({ message }: { message: string }) {
-  return <main className="auth-page" dir="rtl"><div className="auth-loading"><LoaderCircle className="spin" size={24} /><span>{message}</span></div></main>
-}
-
-function EmailVerificationScreen({ user, onVerified, onSignOut }: { user: User; onVerified: () => void; onSignOut: () => void }) {
+function EmailVerificationScreen({ user, onVerified, onSignOut, onGuest }: { user: User; onVerified: () => void; onSignOut: () => void; onGuest: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -60,6 +35,7 @@ function EmailVerificationScreen({ user, onVerified, onSignOut }: { user: User; 
   const resendLink = async () => {
     setBusy(true); setError(''); setNotice('')
     try {
+      const { sendEmailVerification } = await import('./firebase')
       await sendEmailVerification(user)
       setNotice('أرسلنا رابط تأكيد جديدًا. افتح الرسالة ثم ارجع واضغط «تم تأكيد البريد».')
     } catch (reason) { setError(authMessage(reason)) }
@@ -69,6 +45,7 @@ function EmailVerificationScreen({ user, onVerified, onSignOut }: { user: User; 
   const checkVerification = async () => {
     setBusy(true); setError(''); setNotice('')
     try {
+      const { reload } = await import('./firebase')
       await reload(user)
       if (user.emailVerified) onVerified()
       else setError('لم يتم تأكيد البريد بعد. افتح رابط Firebase في الرسالة ثم جرّب ثانية.')
@@ -93,14 +70,14 @@ function EmailVerificationScreen({ user, onVerified, onSignOut }: { user: User; 
             <Mail size={15} />إعادة إرسال رابط التأكيد
           </button>
         </div>
-        <div className="auth-secondary-actions"><button type="button" onClick={onSignOut}><ArrowRight size={13} />استخدام حساب آخر</button></div>
+        <div className="auth-secondary-actions"><button type="button" onClick={onSignOut}><ArrowRight size={13} />استخدام حساب آخر</button><button type="button" onClick={onGuest}>متابعة القراءة بدون حساب</button></div>
         <p className="auth-footnote">إذا لم تجد الرسالة، افحص مجلد الرسائل غير المرغوب فيها. بعد التأكيد ستتمكن من حفظ تقدمك ومزامنته.</p>
       </section>
     </main>
   )
 }
 
-function LoginScreen() {
+function LoginScreen({ onGuest }: { onGuest: () => void }) {
   const [flow, setFlow] = useState<AuthFlow>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -117,7 +94,6 @@ function LoginScreen() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!firebaseAuth) return
     clearStatus()
     if (!email.trim()) { setError('اكتب بريدك الإلكتروني أولًا.'); return }
     if (flow === 'signup') {
@@ -126,28 +102,32 @@ function LoginScreen() {
     }
     setBusy(true)
     try {
+      const firebase = await import('./firebase')
+      const firebaseAuth = firebase.firebaseAuth
+      if (!firebaseAuth) throw new Error('تسجيل الدخول غير مهيأ حاليًا؛ يمكنك متابعة القراءة بدون حساب.')
       if (flow === 'signup') {
-        const credential = await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password)
-        await sendEmailVerification(credential.user)
+        const credential = await firebase.createUserWithEmailAndPassword(firebaseAuth, email.trim(), password)
+        await firebase.sendEmailVerification(credential.user)
         setNotice('أنشأنا حسابك وأرسلنا رابط تأكيد إلى بريدك. افتحه لإكمال التسجيل.')
       } else if (flow === 'reset') {
-        await sendPasswordResetEmail(firebaseAuth, email.trim())
+        await firebase.sendPasswordResetEmail(firebaseAuth, email.trim())
         setNotice('إذا كان البريد مسجّلًا، سيصلك رابط لإعادة تعيين كلمة المرور. افتحه واختر كلمة مرور جديدة.')
       } else {
-        await signInWithEmailAndPassword(firebaseAuth, email.trim(), password)
+        await firebase.signInWithEmailAndPassword(firebaseAuth, email.trim(), password)
       }
     } catch (reason) { setError(authMessage(reason)) }
     finally { setBusy(false) }
   }
 
   const loginGoogle = async () => {
-    if (!firebaseAuth) return
     setBusy(true); clearStatus()
     try {
-      const provider = new GoogleAuthProvider()
+      const firebase = await import('./firebase')
+      if (!firebase.firebaseAuth) throw new Error('تسجيل الدخول غير مهيأ حاليًا؛ يمكنك متابعة القراءة بدون حساب.')
+      const provider = new firebase.GoogleAuthProvider()
       provider.setCustomParameters({ prompt: 'select_account' })
-      if (/Android|iPhone|iPad|Mobile/iu.test(navigator.userAgent)) await signInWithRedirect(firebaseAuth, provider)
-      else await signInWithPopup(firebaseAuth, provider)
+      if (/Android|iPhone|iPad|Mobile/iu.test(navigator.userAgent)) await firebase.signInWithRedirect(firebase.firebaseAuth, provider)
+      else await firebase.signInWithPopup(firebase.firebaseAuth, provider)
     } catch (reason) { setError(authMessage(reason)); setBusy(false) }
   }
 
@@ -187,50 +167,111 @@ function LoginScreen() {
             <button type="button" onClick={() => switchFlow('reset')}>نسيت كلمة المرور؟</button>
           </> : <button type="button" onClick={() => switchFlow('login')}>لديك حساب؟ سجّل الدخول</button>}
         </div>
-        <p className="auth-footnote">{isLogin ? 'بيانات الحفظ وصوت القارئ مرتبطة بحسابك، ولا تظهر قبل تسجيل الدخول.' : isSignup ? 'يجب تأكيد البريد قبل فتح المصحف ومزامنة الحفظ.' : 'رابط إعادة التعيين صالح للاستخدام مرة واحدة.'}</p>
+        <button className="guest-reading-link" type="button" onClick={onGuest}>متابعة القراءة بدون تسجيل دخول</button>
+        <p className="auth-footnote">{isLogin ? 'القراءة متاحة بدون حساب. سجّل الدخول فقط لمزامنة موضعك وحفظ التلاوات سحابيًا.' : isSignup ? 'تأكيد البريد يتيح مزامنة الحفظ والصوت بين أجهزتك.' : 'رابط إعادة التعيين صالح للاستخدام مرة واحدة.'}</p>
       </section>
     </main>
   )
 }
 
+function readGuestProgress(): SavedProgress {
+  try {
+    const value = localStorage.getItem('ward:progress:guest')
+    if (!value) return { ayahs: [] }
+    const progress = JSON.parse(value) as Partial<SavedProgress>
+    return { ayahs: Array.isArray(progress.ayahs) ? progress.ayahs : [], ...(progress.lastRead ? { lastRead: progress.lastRead } : {}) }
+  } catch { return { ayahs: [] } }
+}
+
+function mergeProgress(account: SavedProgress, guest: SavedProgress): SavedProgress {
+  const saved = new Map<string, { surah: number; ayah: number }>()
+  for (const ayah of [...account.ayahs, ...guest.ayahs]) saved.set(`${ayah.surah}:${ayah.ayah}`, ayah)
+  return { ayahs: [...saved.values()], lastRead: account.lastRead ?? guest.lastRead }
+}
+
 export default function AuthGate() {
-  const [authReady, setAuthReady] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [emailVerified, setEmailVerified] = useState(false)
   const [progress, setProgress] = useState<SavedProgress | null>(null)
   const [progressError, setProgressError] = useState(false)
+  const [guestProgress] = useState(readGuestProgress)
+  const [showLogin, setShowLogin] = useState(false)
+  const [showVerification, setShowVerification] = useState(false)
+  const loginRequested = useRef(false)
+  const loadRun = useRef(0)
+  const signInButton = () => {
+    if (user && !emailVerified) setShowVerification(true)
+    else { loginRequested.current = true; setShowLogin(true) }
+  }
 
   useEffect(() => {
-    const auth = firebaseAuth
-    if (!firebaseConfigured || !auth) { setAuthReady(true); return }
-    void keepAuthOnDevice().catch(() => undefined)
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-      const passwordUser = nextUser?.providerData.some((provider) => provider.providerId === 'password') ?? false
-      setUser(nextUser)
-      setEmailVerified(!passwordUser || Boolean(nextUser?.emailVerified))
-      setProgress(null)
-      setProgressError(false)
-      setAuthReady(true)
-    })
-    return unsubscribe
+    let alive = true
+    let unsubscribe: () => void = () => {}
+    let loadModuleTimer = 0
+    const attachAuth = async () => {
+      try {
+        const firebase = await import('./firebase')
+        if (!alive) return
+        const auth = firebase.firebaseAuth
+        if (!auth) return
+        void firebase.keepAuthOnDevice().catch(() => undefined)
+        unsubscribe = firebase.onAuthStateChanged(auth, (nextUser) => {
+          const passwordUser = nextUser?.providerData.some((provider) => provider.providerId === 'password') ?? false
+          const verified = !passwordUser || Boolean(nextUser?.emailVerified)
+          setUser(nextUser)
+          setEmailVerified(verified)
+          setProgress(null)
+          setProgressError(false)
+          if (!nextUser) {
+            setShowVerification(false)
+            return
+          }
+          setShowLogin(false)
+          if (!verified) {
+            if (loginRequested.current) setShowVerification(true)
+            loginRequested.current = false
+            return
+          }
+          setShowVerification(false)
+        })
+      } catch { /* The local reader remains available if account services cannot load. */ }
+    }
+    // Let the reader paint before loading Firebase's account and cloud libraries.
+    loadModuleTimer = window.setTimeout(() => { void attachAuth() }, 1200)
+    return () => { alive = false; window.clearTimeout(loadModuleTimer); unsubscribe() }
   }, [])
 
   useEffect(() => {
     if (!user || !emailVerified) { setProgress(null); return }
-    let alive = true
-    setAuthReady(false)
-    void loadUserProgress(user.uid).then((loaded) => {
-      if (alive) setProgress(loaded)
+    let active = true
+    const run = ++loadRun.current
+    setProgress(null)
+    void import('./firebase').then(async (firebase) => {
+      const loaded = await firebase.loadUserProgress(user.uid)
+      if (!active || loadRun.current !== run) return
+      const merged = mergeProgress(loaded, readGuestProgress())
+      const guestWasMerged = merged.ayahs.length !== loaded.ayahs.length || merged.lastRead !== loaded.lastRead
+      if (guestWasMerged) void firebase.saveUserProgress(user.uid, merged).catch(() => undefined)
+      setProgress(merged)
     }).catch(() => {
-      if (alive) { setProgress({ ayahs: [] }); setProgressError(true) }
-    }).finally(() => { if (alive) setAuthReady(true) })
-    return () => { alive = false }
+      if (active && loadRun.current === run) { setProgress({ ayahs: [] }); setProgressError(true) }
+    })
+    return () => { active = false }
   }, [user?.uid, emailVerified])
 
-  if (!firebaseConfigured) return <FirebaseSetupNotice />
-  if (!authReady) return <LoadingGate message="نتحقق من حسابك…" />
-  if (!user) return <LoginScreen />
-  if (!emailVerified) return <EmailVerificationScreen user={user} onVerified={() => { setEmailVerified(true); setAuthReady(false) }} onSignOut={() => firebaseAuth && void signOut(firebaseAuth)} />
-  if (!progress) return <LoadingGate message="نحمّل حفظك من حسابك…" />
-  return <App key={user.uid} uid={user.uid} userLabel={user.displayName || user.email || 'حسابي'} initialProgress={progress} progressError={progressError} onSignOut={() => firebaseAuth && void signOut(firebaseAuth)} />
+  const signOut = () => {
+    if (!user) return
+    void import('./firebase').then(({ firebaseAuth, signOut: signOutUser }) => {
+      if (firebaseAuth) return signOutUser(firebaseAuth)
+    })
+  }
+
+  if (showVerification && user && !emailVerified) {
+    return <EmailVerificationScreen user={user} onVerified={() => { setEmailVerified(true); setShowVerification(false) }} onSignOut={signOut} onGuest={() => setShowVerification(false)} />
+  }
+  if (showLogin && !user) return <LoginScreen onGuest={() => setShowLogin(false)} />
+  if (user && emailVerified && progress) {
+    return <App key={user.uid} uid={user.uid} userLabel={user.displayName || user.email || 'حسابي'} initialProgress={progress} progressError={progressError} onSignIn={signInButton} onSignOut={signOut} />
+  }
+  return <App key="guest" uid={null} userLabel="قارئ" initialProgress={guestProgress} progressError={false} onSignIn={signInButton} onSignOut={signOut} />
 }

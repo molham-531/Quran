@@ -111,14 +111,17 @@ async function cachedAudio(url: string) {
 }
 
 export async function getAccountAudioState(uid: string, surah: number, edition: string): Promise<AccountAudioState> {
+  let audioIsOnDevice = false
   try {
     const url = localStorage.getItem(localAudioKey(uid, edition, surah))
-    if (url && (await cachedAudio(url)).response) return 'device'
+    if (url && (await cachedAudio(url)).response) audioIsOnDevice = true
+  } catch { /* Continue to check the cloud copy when local storage is unavailable. */ }
+  try {
     await getMetadata(audioFilePath(uid, edition, surah))
     return 'cloud'
   } catch (error) {
-    if ((error as { code?: string })?.code === 'storage/object-not-found') return 'none'
-    return 'none'
+    if ((error as { code?: string })?.code !== 'storage/object-not-found' && audioIsOnDevice) return 'device'
+    return audioIsOnDevice ? 'device' : 'none'
   }
 }
 
@@ -128,6 +131,7 @@ export async function getAccountAudioUrl(uid: string, surah: number, edition: st
 
 /** Keep one authenticated copy in Firebase Storage and cache a local copy for offline playback. */
 export async function saveAudioForAccount(uid: string, url: string, surah: number, edition: string): Promise<'uploaded' | 'restored'> {
+  const maxAudioBytes = 150 * 1024 * 1024
   const { cache, key, response: localResponse } = await cachedAudio(url)
   const file = audioFilePath(uid, edition, surah)
   let cloudExists = true
@@ -150,8 +154,14 @@ export async function saveAudioForAccount(uid: string, url: string, surah: numbe
   else {
     const response = await fetch(url, { mode: 'cors', cache: 'reload' })
     if (!response.ok) throw new Error(`تعذّر جلب ملف الصوت (${response.status})`)
+    const contentLength = Number(response.headers.get('Content-Length'))
+    if (contentLength >= maxAudioBytes) {
+      void response.body?.cancel()
+      throw Object.assign(new Error('ملف التلاوة أكبر من الحد المسموح للتخزين السحابي.'), { code: 'storage/file-too-large' })
+    }
     blob = await response.blob()
   }
+  if (blob.size >= maxAudioBytes) throw Object.assign(new Error('ملف التلاوة أكبر من الحد المسموح للتخزين السحابي.'), { code: 'storage/file-too-large' })
   await uploadBytes(file, blob, { contentType: blob.type || 'audio/mpeg' })
   await cache.put(key, new Response(blob, { headers: { 'Content-Type': blob.type || 'audio/mpeg' } }))
   localStorage.setItem(localAudioKey(uid, edition, surah), url)

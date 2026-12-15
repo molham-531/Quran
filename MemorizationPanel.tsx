@@ -1,5 +1,7 @@
-import { BookOpen, CircleHelp, Eye, EyeOff, Headphones, Mic, MicOff, Repeat2, Sparkles } from 'lucide-react'
+import { BookOpen, Check, CircleHelp, CloudDownload, CloudOff, Eye, EyeOff, Headphones, LoaderCircle, Mic, MicOff, Repeat2, Sparkles, UserRound } from 'lucide-react'
 import type { ViewMode } from './types'
+
+type AudioCloudState = 'guest' | 'checking' | 'available' | 'device' | 'cloud' | 'saving' | 'error' | 'too-large' | 'unavailable'
 
 type Props = {
   mode: ViewMode
@@ -14,7 +16,13 @@ type Props = {
   onReciter: (value: string) => void
   playing: boolean
   preparing: boolean
-  offlineAudioIncluded: boolean
+  siteAudioIncluded: boolean
+  audioSurahName: string
+  audioAvailable: boolean
+  signedIn: boolean
+  audioCloudState: AudioCloudState
+  onSaveAudio: () => void
+  onSignIn: () => void
   onPlay: () => void
   onPlaySurah: () => void
   onStop: () => void
@@ -31,8 +39,8 @@ type Props = {
 
 export const reciters = [
   { value: 'ar.husary', label: 'محمود خليل الحصري' },
-  { value: 'ar.minshawi', label: 'محمد صديق المنشاوي' },
-  { value: 'ar.alafasy', label: 'مشاري العفاسي' },
+  { value: 'ar.minshawi', label: 'محمد صديق المنشاوي - مرتل' },
+  { value: 'ar.abdulbasit', label: 'عبد الباسط عبد الصمد' },
 ]
 
 export default function MemorizationPanel(props: Props) {
@@ -71,7 +79,21 @@ export default function MemorizationPanel(props: Props) {
             {props.playing ? <><Headphones size={16} /> إيقاف التلاوة</> : props.preparing ? <><Headphones size={16} /> إلغاء التجهيز</> : <><Headphones size={16} /> تلاوة المدى المحدد</>}
           </button>
           <button className="button-secondary full-width" onClick={props.onPlaySurah}><Headphones size={15} /> استمع للسورة كاملة</button>
-          {props.offlineAudioIncluded && <p className="offline-audio-note">تلاوات الحصري والمنشاوي ومشاري مرفقة بملفات الموقع.</p>}
+          {props.siteAudioIncluded && <p className="offline-audio-note">تلاوات القراء المتاحة مرفقة بملفات الموقع وتعمل من نطاقه مباشرة.</p>}
+          {props.audioAvailable && <div className="audio-cloud-card">
+            <div className="audio-cloud-heading">
+              <span className="audio-cloud-icon"><CloudDownload size={16} /></span>
+              <span><strong>صوت سورة {props.audioSurahName}</strong><small>{props.audioCloudState === 'cloud' ? 'محفوظ في حسابك السحابي' : props.audioCloudState === 'device' ? 'متاح على هذا الجهاز' : props.audioCloudState === 'too-large' ? 'حجم هذا الملف يتجاوز حد التخزين السحابي' : 'احفظ نسخة على حسابك للوصول إليها من أجهزتك'}</small></span>
+            </div>
+            <button className="button-secondary full-width audio-cloud-action" onClick={props.signedIn ? props.onSaveAudio : props.onSignIn} disabled={props.audioCloudState === 'checking' || props.audioCloudState === 'saving' || props.audioCloudState === 'cloud' || props.audioCloudState === 'too-large'}>
+              {props.audioCloudState === 'checking' ? <><LoaderCircle size={14} className="spin" /> جارٍ التحقق</>
+                : props.audioCloudState === 'saving' ? <><LoaderCircle size={14} className="spin" /> جارٍ الحفظ في الحساب</>
+                  : props.audioCloudState === 'cloud' ? <><Check size={14} /> محفوظ في السحابة</>
+                    : props.audioCloudState === 'too-large' ? <><CloudOff size={14} /> حجم الملف أكبر من الحد</>
+                    : !props.signedIn ? <><UserRound size={14} /> سجّل الدخول للحفظ السحابي</>
+                      : <><CloudDownload size={14} /> {props.audioCloudState === 'error' ? 'حاول حفظ التلاوة مجددًا' : 'احفظ التلاوة في حسابي'}</>}
+            </button>
+          </div>}
         </div>
       </div>}
 
