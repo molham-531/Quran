@@ -20,7 +20,7 @@ type SavedState = SavedProgress
 type CachedContent = { browseMode: BrowseMode; browseId: number; ayahs: Ayah[] }
 type SpeechMarks = Record<number, { correct: number[]; wrong: number[] }>
 type SpokenWord = { text: string; correct: boolean }
-type RecitationTarget = { ayah: number; wordIndex: number; variants: string[] }
+type RecitationTarget = { ayah: number; wordIndex: number; variants: string[]; spokenSequences?: string[][] }
 
 const disconnectedLetters: Record<string, string[]> = {
   'الم': ['ا', 'ل', 'م'], 'المص': ['ا', 'ل', 'م', 'ص'], 'الر': ['ا', 'ل', 'ر'],
@@ -37,11 +37,14 @@ const disconnectedLetterNames: Record<string, string[]> = {
 
 function normalizeRecitationWord(value: string) {
   return normalizeArabic(value.replace(/[\u0670\u0672]/gu, 'ا').replace(/\u06E5/gu, 'و').replace(/\u06E6/gu, 'ي'))
-    .replace(/الصلوة/gu, 'الصلاة').replace(/صلوة/gu, 'صلاة')
-    .replace(/الزكوة/gu, 'الزكاة').replace(/زكوة/gu, 'زكاة')
-    .replace(/الحيوة/gu, 'الحياة').replace(/حيوة/gu, 'حياة')
-    .replace(/النجوة/gu, 'النجاة').replace(/نجوة/gu, 'نجاة')
+    .replace(/ؤ/gu, 'و').replace(/ئ/gu, 'ي').replace(/ء/gu, '')
+    .replace(/الصلو(?:ا)?ة/gu, 'الصلاة').replace(/صلو(?:ا)?ة/gu, 'صلاة')
+    .replace(/الزكو(?:ا)?ة/gu, 'الزكاة').replace(/زكو(?:ا)?ة/gu, 'زكاة')
+    .replace(/الحيو(?:ا)?ة/gu, 'الحياة').replace(/حيو(?:ا)?ة/gu, 'حياة')
+    .replace(/النجو(?:ا)?ة/gu, 'النجاة').replace(/نجو(?:ا)?ة/gu, 'نجاة')
     .replace(/الربوا/gu, 'الربا')
+    .replace(/ة/gu, 'ه')
+    .replace(/ا{2,}/gu, 'ا')
 }
 
 function normalizeRecitationVariants(value: string) {
@@ -71,18 +74,140 @@ function makeRecitationTargets(targetAyahs: Ayah[]): RecitationTarget[] {
     return words.flatMap((word, wordIndex) => {
       const normalized = normalizeArabic(word)
       const isolatedLetters = ayah.numberInSurah <= 2 ? disconnectedLetters[normalized] : undefined
-      if (isolatedLetters) return isolatedLetters.map((letter) => ({
+      const variants = new Set(normalizeRecitationVariants(word))
+      if (normalized === 'ذلك' || normalized === 'ذالك') { variants.add('ذلك'); variants.add('ذالك') }
+      if (normalized.includes('الرحمن') || normalized.includes('الرحمان')) { variants.add('الرحمن'); variants.add('الرحمان') }
+      if (normalized.includes('الله') || normalized.includes('اللاه')) { variants.add('الله'); variants.add('اللاه') }
+      if (!isolatedLetters) return { ayah: ayah.number, wordIndex, variants: [...variants].filter(Boolean) }
+
+      let spokenSequences: string[][] = [[]]
+      for (const letter of isolatedLetters) {
+        const names = disconnectedLetterNames[letter].map(normalizeRecitationWord)
+        spokenSequences = spokenSequences.flatMap((sequence) => names.map((name) => [...sequence, name]))
+      }
+      return {
         ayah: ayah.number,
         wordIndex,
-        variants: disconnectedLetterNames[letter].map(normalizeRecitationWord),
-      }))
-      const variants = new Set(normalizeRecitationVariants(word))
-      if (normalized === 'ذلك' || normalized === 'ذالك') variants.add('ذلك')
-      if (normalized.includes('الرحمن') || normalized.includes('الرحمان')) variants.add('الرحمن')
-      if (normalized.includes('الله') || normalized.includes('اللاه')) variants.add('الله')
-      return [{ ayah: ayah.number, wordIndex, variants: [...variants].filter(Boolean) }]
+        variants: [...variants].filter(Boolean),
+        spokenSequences,
+      }
     })
   })
+}
+
+type RecitationMatch = { targetCount: number; spokenCount: number; quality: 'exact' | 'near' }
+type ForwardMatch = RecitationMatch & { targetIndex: number; context: number }
+type RepeatedMatch = { spokenCount: number; targetMatches: { targetIndex: number; targetCount: number }[] }
+
+function isOneEditApart(left: string, right: string) {
+  const a = Array.from(left)
+  const b = Array.from(right)
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false
+  let first = 0
+  let second = 0
+  let edits = 0
+  while (first < a.length && second < b.length) {
+    if (a[first] === b[second]) { first += 1; second += 1; continue }
+    edits += 1
+    if (edits > 1) return false
+    if (a.length > b.length) first += 1
+    else if (b.length > a.length) second += 1
+    else { first += 1; second += 1 }
+  }
+  if (first < a.length || second < b.length) edits += 1
+  return edits <= 1
+}
+
+function matchQuality(targetVariants: string[], spoken: string): 'exact' | 'near' | null {
+  if (targetVariants.includes(spoken)) return 'exact'
+  return targetVariants.some((variant) => isOneEditApart(variant, spoken)) ? 'near' : null
+}
+
+function matchAt(targets: RecitationTarget[], targetIndex: number, spoken: string[], spokenIndex: number): RecitationMatch | null {
+  const firstTarget = targets[targetIndex]
+  if (!firstTarget || !spoken[spokenIndex]) return null
+
+  for (const sequence of firstTarget.spokenSequences ?? []) {
+    if (sequence.length && sequence.every((word, index) => spoken[spokenIndex + index] === word)) {
+      return { targetCount: 1, spokenCount: sequence.length, quality: 'exact' }
+    }
+  }
+
+  let combinedVariants = firstTarget.variants
+  for (let targetCount = 1; targetCount <= 3; targetCount += 1) {
+    const target = targets[targetIndex + targetCount - 1]
+    if (!target || target.ayah !== firstTarget.ayah) break
+    if (targetCount > 1) {
+      combinedVariants = combinedVariants.flatMap((left) => target.variants.map((right) => `${left}${right}`))
+    }
+    for (let spokenCount = 1; spokenCount <= 3; spokenCount += 1) {
+      const spokenValue = spoken.slice(spokenIndex, spokenIndex + spokenCount).join('')
+      if (!spokenValue) continue
+      const quality = matchQuality(combinedVariants, spokenValue)
+      if (quality) return { targetCount, spokenCount, quality }
+    }
+  }
+  return null
+}
+
+function countFollowingMatches(targets: RecitationTarget[], spoken: string[], targetIndex: number, spokenIndex: number) {
+  let targetCursor = targetIndex
+  let spokenCursor = spokenIndex
+  let matches = 0
+  for (let lookahead = 0; lookahead < 3 && spokenCursor < spoken.length; lookahead += 1) {
+    let next: { targetIndex: number; match: RecitationMatch } | null = null
+    for (let candidate = targetCursor; candidate < Math.min(targets.length, targetCursor + 6); candidate += 1) {
+      const match = matchAt(targets, candidate, spoken, spokenCursor)
+      if (match?.quality === 'exact') { next = { targetIndex: candidate, match }; break }
+    }
+    if (next) {
+      matches += 1
+      targetCursor = next.targetIndex + next.match.targetCount
+      spokenCursor += next.match.spokenCount
+    } else {
+      spokenCursor += 1
+    }
+  }
+  return matches
+}
+
+function findForwardMatch(targets: RecitationTarget[], spoken: string[], cursor: number, spokenIndex: number): ForwardMatch | null {
+  const currentAyah = targets[cursor]?.ayah
+  if (currentAyah === undefined) return null
+  let best: ForwardMatch | null = null
+  for (let targetIndex = cursor + 1; targetIndex < targets.length && targets[targetIndex].ayah <= currentAyah + 1; targetIndex += 1) {
+    const match = matchAt(targets, targetIndex, spoken, spokenIndex)
+    if (!match) continue
+    const context = countFollowingMatches(targets, spoken, targetIndex + match.targetCount, spokenIndex + match.spokenCount)
+    const candidate = { ...match, targetIndex, context }
+    const candidateScore = context * 10 + (match.quality === 'exact' ? 2 : 0) - (targetIndex - cursor) * 0.02
+    const bestScore = best ? best.context * 10 + (best.quality === 'exact' ? 2 : 0) - (best.targetIndex - cursor) * 0.02 : -Infinity
+    if (candidateScore > bestScore) best = candidate
+  }
+  return best
+}
+
+function findRepeatedMatch(targets: RecitationTarget[], spoken: string[], cursor: number, spokenIndex: number): RepeatedMatch | null {
+  const currentAyah = targets[cursor]?.ayah ?? targets[targets.length - 1]?.ayah
+  if (currentAyah === undefined) return null
+  let best: RepeatedMatch | null = null
+  const earliestTarget = Math.max(0, cursor - 80)
+  for (let start = earliestTarget; start < cursor; start += 1) {
+    if (targets[start].ayah < currentAyah - 2) continue
+    let targetCursor = start
+    let inputCursor = spokenIndex
+    const targetMatches: RepeatedMatch['targetMatches'] = []
+    while (targetCursor < cursor && inputCursor < spoken.length && targetMatches.length < 8) {
+      const match = matchAt(targets, targetCursor, spoken, inputCursor)
+      if (!match || match.quality !== 'exact' || targetCursor + match.targetCount > cursor) break
+      targetMatches.push({ targetIndex: targetCursor, targetCount: match.targetCount })
+      targetCursor += match.targetCount
+      inputCursor += match.spokenCount
+    }
+    const spokenCount = inputCursor - spokenIndex
+    if (targetMatches.length >= 3 && (!best || spokenCount > best.spokenCount)) best = { spokenCount, targetMatches }
+  }
+  return best
 }
 
 function compareRecitation(targetAyahs: Ayah[], transcript: string) {
@@ -94,27 +219,75 @@ function compareRecitation(targetAyahs: Ayah[], transcript: string) {
 
   const mark = (ayah: number, wordIndex: number, status: 'correct' | 'wrong') => {
     const entry = marks[ayah] ?? { correct: [], wrong: [] }
+    const opposite = status === 'correct' ? 'wrong' : 'correct'
+    entry[opposite] = entry[opposite].filter((index) => index !== wordIndex)
     if (!entry[status].includes(wordIndex)) entry[status].push(wordIndex)
     marks[ayah] = entry
   }
 
-  for (const word of spoken) {
-    let match = -1
-    for (let index = cursor; index < Math.min(targets.length, cursor + 4); index += 1) {
-      if (targets[index].variants.includes(word)) { match = index; break }
-    }
-    if (match >= 0) {
-      for (let skipped = cursor; skipped < match; skipped += 1) mark(targets[skipped].ayah, targets[skipped].wordIndex, 'wrong')
-      mark(targets[match].ayah, targets[match].wordIndex, 'correct')
-      cursor = match + 1
-      spokenWords.push({ text: word, correct: true })
-    } else {
-      if (cursor < targets.length) {
-        mark(targets[cursor].ayah, targets[cursor].wordIndex, 'wrong')
-        cursor += 1
+  const appendMatchedWords = (spokenIndex: number, spokenCount: number) => {
+    for (const word of spoken.slice(spokenIndex, spokenIndex + spokenCount)) spokenWords.push({ text: word, correct: true })
+  }
+
+  let spokenIndex = 0
+  while (spokenIndex < spoken.length) {
+    if (cursor >= targets.length) {
+      const repeated = findRepeatedMatch(targets, spoken, cursor, spokenIndex)
+      if (repeated) {
+        for (const previous of repeated.targetMatches) {
+          for (let offset = 0; offset < previous.targetCount; offset += 1) {
+            const target = targets[previous.targetIndex + offset]
+            mark(target.ayah, target.wordIndex, 'correct')
+          }
+        }
+        spokenIndex += repeated.spokenCount
+      } else {
+        spokenWords.push({ text: spoken[spokenIndex], correct: false })
+        spokenIndex += 1
       }
-      spokenWords.push({ text: word, correct: false })
+      continue
     }
+
+    const currentMatch = matchAt(targets, cursor, spoken, spokenIndex)
+    if (currentMatch) {
+      for (let offset = 0; offset < currentMatch.targetCount; offset += 1) {
+        const target = targets[cursor + offset]
+        mark(target.ayah, target.wordIndex, 'correct')
+      }
+      appendMatchedWords(spokenIndex, currentMatch.spokenCount)
+      cursor += currentMatch.targetCount
+      spokenIndex += currentMatch.spokenCount
+      continue
+    }
+
+    const forward = findForwardMatch(targets, spoken, cursor, spokenIndex)
+    const repeated = findRepeatedMatch(targets, spoken, cursor, spokenIndex)
+    if (repeated && (!forward || (forward.targetIndex - cursor > 3 && forward.context < 2))) {
+      for (const previous of repeated.targetMatches) {
+        for (let offset = 0; offset < previous.targetCount; offset += 1) {
+          const target = targets[previous.targetIndex + offset]
+          mark(target.ayah, target.wordIndex, 'correct')
+        }
+      }
+      spokenIndex += repeated.spokenCount
+      continue
+    }
+
+    if (forward) {
+      for (let skipped = cursor; skipped < forward.targetIndex; skipped += 1) mark(targets[skipped].ayah, targets[skipped].wordIndex, 'wrong')
+      for (let offset = 0; offset < forward.targetCount; offset += 1) {
+        const target = targets[forward.targetIndex + offset]
+        mark(target.ayah, target.wordIndex, 'correct')
+      }
+      appendMatchedWords(spokenIndex, forward.spokenCount)
+      cursor = forward.targetIndex + forward.targetCount
+      spokenIndex += forward.spokenCount
+      continue
+    }
+
+    mark(targets[cursor].ayah, targets[cursor].wordIndex, 'wrong')
+    spokenWords.push({ text: spoken[spokenIndex], correct: false })
+    spokenIndex += 1
   }
   return { marks, spokenWords }
 }
@@ -176,6 +349,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [retryKey, setRetryKey] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const accountAudioObjectUrl = useRef<string | null>(null)
   const playbackRun = useRef(0)
   const accountTrackSync = useRef(new Set<string>())
   const speechRef = useRef<any>(null)
@@ -425,6 +599,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   useEffect(() => () => {
     playbackRun.current += 1
     audioRef.current?.pause()
+    if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
+    accountAudioObjectUrl.current = null
     speechRef.current?.stop?.()
     if (ayahPressTimer.current !== null) window.clearTimeout(ayahPressTimer.current)
     Object.values(revealTimers.current).forEach(window.clearTimeout)
@@ -526,6 +702,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     playbackRun.current += 1
     audioRef.current?.pause()
     audioRef.current = null
+    if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
+    accountAudioObjectUrl.current = null
     setPreparingAudio(false)
     setPlaying(false)
     setActiveAudioAyah(null)
@@ -550,6 +728,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       audio.onerror = null
       audio.onended = null
       audio.ontimeupdate = null
+      if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
+      accountAudioObjectUrl.current = null
       setPreparingAudio(false)
       setPlaying(false)
       setActiveAudioAyah(null)
@@ -561,6 +741,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       audio.ontimeupdate = null
       audio.onended = null
       audioRef.current = null
+      if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
+      accountAudioObjectUrl.current = null
       setPreparingAudio(false)
       setPlaying(false)
       setActiveAudioAyah(null)
@@ -604,8 +786,13 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       if (run !== playbackRun.current) return
       segment = data
       const cloudUrl = uid
-        ? await import('./firebase').then(({ getAccountAudioUrl }) => getAccountAudioUrl(uid, surah, edition))
+        ? await import('./firebase').then(({ getAccountAudioPlaybackUrl }) => getAccountAudioPlaybackUrl(uid, surah, edition))
         : null
+      if (run !== playbackRun.current) {
+        if (cloudUrl?.startsWith('blob:')) URL.revokeObjectURL(cloudUrl)
+        return
+      }
+      if (cloudUrl?.startsWith('blob:')) accountAudioObjectUrl.current = cloudUrl
       const targetUrl = cloudUrl ?? data.audioUrl
       const absoluteTargetUrl = new URL(targetUrl, window.location.href).href
       if (audio.src !== absoluteTargetUrl) {
@@ -646,24 +833,57 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     setPreparingAudio(true)
     setActiveAudioAyah(null)
     setPlaying(false)
-    audio.onplaying = () => { setPreparingAudio(false); setPlaying(true) }
+    let playbackTimings: [number, number, number][] = []
+    let playbackAyahs: Ayah[] = []
+    const syncActiveAyah = () => {
+      if (run !== playbackRun.current) return
+      const currentMs = audio.currentTime * 1000
+      const active = playbackTimings.find(([number, start, end]) => number > 0 && currentMs >= start && currentMs < end)
+      const activeAyah = active && playbackAyahs.find((ayah) => ayah.numberInSurah === active[0])
+      setActiveAudioAyah(activeAyah?.number ?? null)
+    }
+    audio.onplaying = () => { setPreparingAudio(false); setPlaying(true); syncActiveAyah() }
+    audio.ontimeupdate = syncActiveAyah
+    audio.onpause = () => {
+      if (run === playbackRun.current && !audio.ended) setActiveAudioAyah(null)
+    }
     audio.onended = () => {
       if (run !== playbackRun.current) return
       audioRef.current = null
+      if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
+      accountAudioObjectUrl.current = null
       setPreparingAudio(false)
       setPlaying(false)
+      setActiveAudioAyah(null)
     }
     audio.onerror = () => {
       if (run !== playbackRun.current) return
       audioRef.current = null
+      if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
+      accountAudioObjectUrl.current = null
       setPreparingAudio(false)
       setPlaying(false)
       showToast('تعذّر فتح ملف صوت السورة.')
     }
+    void fetchSurahAyahs(surahNumber).then(({ ayahs: data }) => {
+      if (run !== playbackRun.current) return
+      playbackAyahs = data
+      syncActiveAyah()
+    }).catch(() => undefined)
+    void fetchAyahRangeTrack(surahNumber, reciter).then((track) => {
+      if (run !== playbackRun.current) return
+      playbackTimings = track.ayahs
+      syncActiveAyah()
+    }).catch(() => undefined)
     void (async () => {
       const cloudUrl = uid
-        ? await import('./firebase').then(({ getAccountAudioUrl }) => getAccountAudioUrl(uid, surahNumber, reciter))
+        ? await import('./firebase').then(({ getAccountAudioPlaybackUrl }) => getAccountAudioPlaybackUrl(uid, surahNumber, reciter))
         : null
+      if (run !== playbackRun.current) {
+        if (cloudUrl?.startsWith('blob:')) URL.revokeObjectURL(cloudUrl)
+        return
+      }
+      if (cloudUrl?.startsWith('blob:')) accountAudioObjectUrl.current = cloudUrl
       const targetUrl = cloudUrl ?? await fetchSurahAudioUrl(surahNumber, reciter)
       if (run !== playbackRun.current) return
       audio.src = targetUrl
@@ -673,6 +893,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       if (run !== playbackRun.current) return
       audio.onerror = null
       audioRef.current = null
+      if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
+      accountAudioObjectUrl.current = null
       setPreparingAudio(false)
       setPlaying(false)
       showToast('تعذّر تحميل ملف التلاوة. تحقق من اتصال الموقع ثم أعد المحاولة.')
