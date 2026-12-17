@@ -381,6 +381,9 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     window.setTimeout(() => setToast(''), 2600)
   }, [])
 
+  const decreaseFontScale = () => setFontScale((value) => Math.max(0.65, Number((value - 0.1).toFixed(2))))
+  const increaseFontScale = () => setFontScale((value) => Math.min(2, Number((value + 0.1).toFixed(2))))
+
   const copyDonationNumber = async () => {
     try {
       await navigator.clipboard.writeText(VODAFONE_CASH_DONATION_NUMBER)
@@ -1239,7 +1242,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
             <p>اقرأ على مهل، وتابع آخر موضع لك. دخولك اختياري للمزامنة وحفظ التلاوات في حسابك.</p>
             <div className="hero-actions">
               <button className="hero-cta" onClick={() => document.querySelector('.mushaf-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>ابدأ القراءة <ArrowDown size={15} /></button>
-              <button className="hero-cta hero-donate-cta" onClick={() => document.getElementById('donation-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Heart size={14} /> ساهم لغزة</button>
+              <button className="hero-cta hero-donate-cta" onClick={() => document.getElementById('donation-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Heart size={14} /> تبرع للموقع</button>
             </div>
           </div>
           <div className="hero-ornament" aria-hidden="true">
@@ -1254,8 +1257,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
         <div className="floating-controls">
           <button className="floating-exit" onClick={toggleFocusMode} aria-label="خروج من وضع ملء الشاشة" title="خروج من وضع ملء الشاشة"><Minimize2 size={17} /></button>
           <span className="floating-divider" />
-          <button onClick={() => setFontScale((value) => Math.max(0.65, Number((value - 0.1).toFixed(2))))} aria-label="تصغير الخط" title="تصغير الخط"><Minus size={16} /></button>
-          <button onClick={() => setFontScale((value) => Math.min(2, Number((value + 0.1).toFixed(2))))} aria-label="تكبير الخط" title="تكبير الخط"><Plus size={16} /></button>
+          <button onClick={decreaseFontScale} aria-label="تصغير الخط" title="تصغير الخط" disabled={fontScale <= 0.65}><Minus size={16} /></button>
+          <button onClick={increaseFontScale} aria-label="تكبير الخط" title="تكبير الخط" disabled={fontScale >= 2}><Plus size={16} /></button>
         </div>
       </div>}
 
@@ -1288,6 +1291,10 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
             <div className="reader-location"><span className="location-mark">۞</span><span>{browseMode === 'surah' ? 'سورة' : browseMode === 'page' ? 'صفحة' : 'الجزء'} {browseMode === 'surah' ? currentSurah?.name : arabicNumber(browseId)}</span><span className="location-dot">·</span><span>{browseMode === 'surah' ? (currentSurah?.revelationType === 'Medinan' ? 'مدنية' : 'مكية') : `سورة ${currentSurah?.name}`}</span></div>
             <div className="toolbar-actions">
               <button onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} className="toolbar-icon theme-shortcut" aria-label="تبديل المظهر">{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}</button>
+              <div className="font-scale-controls" role="group" aria-label="حجم الخط">
+                <button onClick={decreaseFontScale} className="toolbar-icon" aria-label="تصغير الخط" title="تصغير الخط" disabled={fontScale <= 0.65}><Minus size={15} /></button>
+                <button onClick={increaseFontScale} className="toolbar-icon" aria-label="تكبير الخط" title="تكبير الخط" disabled={fontScale >= 2}><Plus size={15} /></button>
+              </div>
               <button onClick={toggleFocusMode} className="toolbar-icon focus-shortcut"><Expand size={15} /><span>تركيز</span></button>
             </div>
           </div>
@@ -1385,8 +1392,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
           <div className="donation-emblem"><Heart size={19} /></div>
           <div>
             <span className="eyebrow">باب للمساندة</span>
-            <h2 id="donation-title">ساهم في دعم أهل غزة</h2>
-            <p>اختر وسيلة التحويل المناسبة، وانسخ بيانات الاستقبال لاستخدامها في تطبيق الدفع.</p>
+            <h2 id="donation-title">ساهم في دعم الموقع</h2>
+            <p>اختر وسيلة التحويل المناسبة لدعم الموقع، وانسخ بيانات الاستقبال لاستخدامها في تطبيق الدفع.</p>
             <small>تحقّق من اسم المستلم الظاهر في التطبيق قبل تأكيد التحويل.</small>
           </div>
         </div>
