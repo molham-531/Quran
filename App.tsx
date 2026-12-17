@@ -22,8 +22,7 @@ type SpeechMarks = Record<number, { correct: number[]; wrong: number[] }>
 type SpokenWord = { text: string; correct: boolean }
 type RecitationTarget = { ayah: number; wordIndex: number; variants: string[]; spokenSequences?: string[][] }
 const VODAFONE_CASH_DONATION_NUMBER = '+201097536921'
-const TELDA_DONATION_ACCOUNT_NUMBER = '7071000252510283'
-const INSTAPAY_DONATION_NUMBER = '01018924045'
+const BANK_DONATION_ACCOUNT_NUMBER = '7071000252510283'
 
 const disconnectedLetters: Record<string, string[]> = {
   'الم': ['ا', 'ل', 'م'], 'المص': ['ا', 'ل', 'م', 'ص'], 'الر': ['ا', 'ل', 'ر'],
@@ -391,21 +390,12 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     }
   }
 
-  const copyTeldaAccountNumber = async () => {
+  const copyBankAccountNumber = async () => {
     try {
-      await navigator.clipboard.writeText(TELDA_DONATION_ACCOUNT_NUMBER)
-      showToast('تم نسخ رقم حساب Telda')
+      await navigator.clipboard.writeText(BANK_DONATION_ACCOUNT_NUMBER)
+      showToast('تم نسخ رقم الحساب البنكي')
     } catch {
-      showToast(`رقم حساب Telda: ${TELDA_DONATION_ACCOUNT_NUMBER}`)
-    }
-  }
-
-  const copyInstapayNumber = async () => {
-    try {
-      await navigator.clipboard.writeText(INSTAPAY_DONATION_NUMBER)
-      showToast('تم نسخ رقم InstaPay')
-    } catch {
-      showToast(`رقم InstaPay: ${INSTAPAY_DONATION_NUMBER}`)
+      showToast(`رقم الحساب البنكي: ${BANK_DONATION_ACCOUNT_NUMBER}`)
     }
   }
 
@@ -1407,16 +1397,10 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
             <button className="button-primary donation-copy-button" onClick={() => void copyDonationNumber()}><Copy size={15} /> انسخ رقم التحويل</button>
           </div>
           <div className="donation-details">
-            <span className="donation-method">Telda · رقم الحساب للتحويل</span>
-            <strong dir="ltr" lang="en">{TELDA_DONATION_ACCOUNT_NUMBER}</strong>
+            <span className="donation-method">الحساب البنكي</span>
+            <strong dir="ltr" lang="en">{BANK_DONATION_ACCOUNT_NUMBER}</strong>
             <span className="donation-recipient">ملهم · بنك القاهرة</span>
-            <button className="button-primary donation-copy-button" onClick={() => void copyTeldaAccountNumber()}><Copy size={15} /> انسخ رقم حساب Telda</button>
-          </div>
-          <div className="donation-details">
-            <span className="donation-method">InstaPay · رقم الهاتف</span>
-            <strong dir="ltr" lang="en">{INSTAPAY_DONATION_NUMBER}</strong>
-            <span className="donation-recipient">رامي</span>
-            <button className="button-primary donation-copy-button" onClick={() => void copyInstapayNumber()}><Copy size={15} /> انسخ رقم InstaPay</button>
+            <button className="button-primary donation-copy-button" onClick={() => void copyBankAccountNumber()}><Copy size={15} /> انسخ رقم الحساب البنكي</button>
           </div>
         </div>
       </section>}

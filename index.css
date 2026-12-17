@@ -701,7 +701,7 @@ html[data-theme='dark'] {
 .progress-card { padding: 23px 23px 17px; }
 .navigation-card { padding: 20px 21px 16px; }
 .donation-section { width: min(1400px, calc(100% - 48px)); margin: 24px auto 26px; padding: 20px 23px; display: grid; grid-template-columns: minmax(240px, .75fr) minmax(0, 1.65fr); align-items: center; gap: 32px; border: 1px solid color-mix(in srgb, var(--green) 24%, var(--line)); border-radius: 18px; background: color-mix(in srgb, var(--surface) 82%, var(--green-pale)); box-shadow: var(--shadow); }
-.donation-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; row-gap: 14px; }
+.donation-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; row-gap: 14px; }
 .donation-copy { display: flex; align-items: flex-start; gap: 13px; }
 .donation-emblem { width: 39px; height: 39px; flex: none; display: grid; place-items: center; border-radius: 13px; color: var(--rose); background: color-mix(in srgb, var(--rose) 12%, var(--surface)); }
 .donation-copy .eyebrow { color: var(--rose); }
