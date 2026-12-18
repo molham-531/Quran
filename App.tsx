@@ -1342,11 +1342,12 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
                 const previouslyDisplayed = index > 0 && (ayahs[index - 1].surah?.number ?? surahNumber) !== actualSurah
                 return <Fragment key={ayah.number}>
                   {browseMode !== 'surah' && (index === 0 || previouslyDisplayed) && <span className="inline-surah-title">سورة {ayah.surah?.name ?? currentSurah?.name}</span>}
-                  {listenPromptAyah?.number === ayah.number && <div className="ayah-listen-card" role="group" aria-label="خيارات الاستماع للآية" aria-live="polite">
-                    <div className="ayah-listen-copy"><Headphones size={17} /><span><strong>سماع الآية {arabicNumber(displayAyahNumber(listenPromptAyah))}؟</strong><small>سورة {listenPromptAyah.surah?.name ?? currentSurah?.name}</small></span></div>
+                  {listenPromptAyah?.number === ayah.number && <div className="ayah-listen-card" role="dialog" aria-label="خيارات الآية" aria-live="polite">
+                    <button className="listen-dismiss-icon" onClick={() => setListenPromptAyah(null)} aria-label="إغلاق خيارات الآية"><X size={14} /></button>
+                    <div className="ayah-listen-copy"><CircleHelp size={17} /><span><strong>ماذا تريد للآية {arabicNumber(displayAyahNumber(listenPromptAyah))}؟</strong><small>سورة {listenPromptAyah.surah?.name ?? currentSurah?.name}</small></span></div>
                     <div className="ayah-listen-actions">
-                      <button className="listen-dismiss" onClick={() => setListenPromptAyah(null)}>لا شكرًا</button>
-                      <button className="button-primary" onClick={() => { setReciterPickerAyah(listenPromptAyah); setListenPromptAyah(null) }}>سماع الآية</button>
+                      <button className="listen-tafsir-action" onClick={() => void openAyah(listenPromptAyah)}><CircleHelp size={15} />تفسير الآية</button>
+                      <button className="button-primary" onClick={() => { setReciterPickerAyah(listenPromptAyah); setListenPromptAyah(null) }}><Headphones size={15} />استماع الآية</button>
                     </div>
                   </div>}
                   {reciterPickerAyah?.number === ayah.number && <section className="reciter-picker-card" role="dialog" aria-label="اختيار قارئ الآية">

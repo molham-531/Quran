@@ -343,14 +343,17 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
 .selected-ayah-actions button { min-height: 31px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: var(--surface); font-size: 9px; cursor: pointer; }
 .selected-ayah-actions button:hover, .selected-ayah-actions button.saved { color: var(--green-deep); border-color: var(--green); }
 .ayah-listen-card, .reciter-picker-card { width: min(660px, calc(100% - 24px)); margin: 12px auto 9px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); box-shadow: var(--shadow); font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Tahoma, sans-serif; font-size: 11px; line-height: 1.5; text-align: right; }
-.ayah-listen-card { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
+.ayah-listen-card { position: fixed; z-index: 82; left: 50%; bottom: 18px; width: min(410px, calc(100vw - 28px)); margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; transform: translateX(-50%); border-radius: 14px; box-shadow: 0 14px 38px rgba(27, 33, 27, .22); backdrop-filter: blur(14px); animation: ayah-choice-enter 160ms ease-out; }
+@keyframes ayah-choice-enter { from { opacity: 0; transform: translate(-50%, 8px) scale(.98); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+.listen-dismiss-icon { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 7px; background: var(--surface-soft); color: var(--muted); cursor: pointer; }
+.ayah-listen-card .ayah-listen-copy { padding-right: 2px; }
 .ayah-listen-copy { display: flex; align-items: center; gap: 9px; color: var(--green-deep); }
 .ayah-listen-copy > span { display: flex; flex-direction: column; gap: 3px; }
 .ayah-listen-copy strong { color: var(--ink); font-size: 11px; }
 .ayah-listen-copy small { color: var(--muted); font-size: 9px; }
 .ayah-listen-actions { display: flex; align-items: center; gap: 7px; }
-.ayah-listen-actions button { min-height: 34px; padding-inline: 12px; font-size: 10px; }
-.listen-dismiss { border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; }
+.ayah-listen-actions button { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding-inline: 10px; font-size: 10px; }
+.listen-tafsir-action { border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--green-deep); cursor: pointer; }
 .reciter-picker-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
 .reciter-picker-heading > span { display: flex; flex-direction: column; gap: 2px; }
 .reciter-picker-heading strong { color: var(--ink); font-size: 12px; }
@@ -559,8 +562,12 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
   .ayah-controls { flex-direction: column; align-items: stretch; margin-inline: 5px; }
   .selected-ayah-actions { justify-content: stretch; }
   .selected-ayah-actions button { flex: 1; }
-  .ayah-listen-card { align-items: stretch; flex-direction: column; gap: 10px; margin-inline: 5px; }
-  .ayah-listen-actions button { flex: 1; }
+  .ayah-listen-card { bottom: 10px; width: calc(100vw - 20px); align-items: center; flex-direction: row; gap: 7px; padding: 11px 9px 9px; margin: 0; }
+  .ayah-listen-copy { max-width: 145px; gap: 6px; }
+  .ayah-listen-copy strong { font-size: 10px; }
+  .ayah-listen-copy small { font-size: 8px; }
+  .ayah-listen-actions { flex: 1; justify-content: flex-end; gap: 5px; }
+  .ayah-listen-actions button { min-height: 32px; flex: 1; padding-inline: 5px; font-size: 9px; }
   .reciter-picker-card { margin-inline: 5px; }
   .reciter-options { grid-template-columns: 1fr; }
   .reader-tip { flex-wrap: wrap; line-height: 1.6; }
