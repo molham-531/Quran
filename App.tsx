@@ -429,6 +429,10 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   useEffect(() => {
     if (hasExternalAudioForSurah(surahNumber, reciter)) {
       void fetchSurahAudioUrl(surahNumber, reciter).catch(() => undefined)
+      if (surahNumber < 114) {
+        void fetchSurahAudioUrl(surahNumber + 1, reciter).catch(() => undefined)
+        void fetchAyahRangeTrack(surahNumber + 1, reciter).catch(() => undefined)
+      }
     }
     if (!uid) { setAudioCloudState('guest'); return }
     if (!hasExternalAudioForSurah(surahNumber, reciter)) { setAudioCloudState('unavailable'); return }
@@ -470,6 +474,18 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     fetchSurahs(controller.signal).then((data) => setSurahs(toSurahMeta(data))).catch(() => undefined)
     return () => controller.abort()
   }, [])
+
+  useEffect(() => {
+    if (browseMode === 'surah') {
+      if (browseId < 114) void fetchSurahAyahs(browseId + 1).catch(() => undefined)
+      return
+    }
+    if (browseMode === 'page') {
+      if (browseId < 604) void fetchPageAyahs(browseId + 1).catch(() => undefined)
+      return
+    }
+    if (browseId < 30) void fetchJuzAyahs(browseId + 1).catch(() => undefined)
+  }, [browseMode, browseId])
 
   useEffect(() => {
     const controller = new AbortController()

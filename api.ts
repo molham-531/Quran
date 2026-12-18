@@ -3,43 +3,12 @@ import { normalizeArabic } from './tajweed'
 
 const API = 'https://api.alquran.cloud/v1'
 type LocalSurah = SurahMeta & { ayahs: Ayah[] }
-type LocalQuran = { surahs: LocalSurah[] }
-let localQuranPromise: Promise<LocalQuran> | null = null
 let surahCatalogPromise: Promise<SurahMeta[]> | null = null
+let searchIndexPromise: Promise<SearchIndexEntry[]> | null = null
+type SearchIndexEntry = [number, number, number, string, number, number]
 const localSurahPromises = new Map<number, Promise<LocalSurah>>()
-
-function loadLocalQuran(signal?: AbortSignal): Promise<LocalQuran> {
-  if (!localQuranPromise) {
-    localQuranPromise = fetch('/quran-data.json')
-      .then((response) => {
-        if (!response.ok) throw new Error(`بيانات المصحف المحلية غير متاحة (${response.status})`)
-        return response.json() as Promise<LocalQuran>
-      })
-      .catch((error: unknown) => {
-        localQuranPromise = null
-        throw error
-      })
-  }
-  if (signal?.aborted) return Promise.reject(new DOMException('تم إلغاء الطلب', 'AbortError'))
-  return localQuranPromise.then((quran) => {
-    if (signal?.aborted) throw new DOMException('تم إلغاء الطلب', 'AbortError')
-    return quran
-  })
-}
-
-async function allLocalAyahs(signal?: AbortSignal): Promise<Ayah[]> {
-  const quran = await loadLocalQuran(signal)
-  return quran.surahs.flatMap((surah) => {
-    const metadata: SurahMeta = {
-      number: surah.number,
-      name: surah.name,
-      englishName: surah.englishName,
-      revelationType: surah.revelationType,
-      numberOfAyahs: surah.ayahs.length,
-    }
-    return surah.ayahs.map((ayah) => ({ ...ayah, surah: metadata }))
-  })
-}
+const pagePromises = new Map<number, Promise<{ ayahs: Ayah[] }>>()
+const juzPromises = new Map<number, Promise<{ ayahs: Ayah[] }>>()
 
 async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
   let lastError: unknown
@@ -98,17 +67,43 @@ export async function fetchSurahAyahs(surahNumber: number, signal?: AbortSignal)
 }
 
 export async function fetchPageAyahs(page: number, signal?: AbortSignal) {
-  const ayahs = await allLocalAyahs(signal)
-  const pageAyahs = ayahs.filter((ayah) => ayah.page === page)
-  if (!pageAyahs.length) throw new Error('رقم الصفحة خارج نطاق المصحف')
-  return { ayahs: pageAyahs }
+  if (!Number.isInteger(page) || page < 1 || page > 604) throw new Error('رقم الصفحة خارج نطاق المصحف')
+  let pagePromise = pagePromises.get(page)
+  if (!pagePromise) {
+    pagePromise = fetch(`/quran/pages/${String(page).padStart(3, '0')}.json`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error('بيانات الصفحة غير متاحة')
+        const data = await response.json() as { ayahs: Ayah[] }
+        if (!data.ayahs.length) throw new Error('رقم الصفحة خارج نطاق المصحف')
+        return data
+      })
+    pagePromises.set(page, pagePromise)
+    void pagePromise.catch(() => pagePromises.delete(page))
+  }
+  if (signal?.aborted) throw new DOMException('تم إلغاء الطلب', 'AbortError')
+  const data = await pagePromise
+  if (signal?.aborted) throw new DOMException('تم إلغاء الطلب', 'AbortError')
+  return data
 }
 
 export async function fetchJuzAyahs(juz: number, signal?: AbortSignal) {
-  const ayahs = await allLocalAyahs(signal)
-  const juzAyahs = ayahs.filter((ayah) => ayah.juz === juz)
-  if (!juzAyahs.length) throw new Error('رقم الجزء خارج نطاق المصحف')
-  return { ayahs: juzAyahs }
+  if (!Number.isInteger(juz) || juz < 1 || juz > 30) throw new Error('رقم الجزء خارج نطاق المصحف')
+  let juzPromise = juzPromises.get(juz)
+  if (!juzPromise) {
+    juzPromise = fetch(`/quran/juz/${String(juz).padStart(2, '0')}.json`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error('بيانات الجزء غير متاحة')
+        const data = await response.json() as { ayahs: Ayah[] }
+        if (!data.ayahs.length) throw new Error('رقم الجزء خارج نطاق المصحف')
+        return data
+      })
+    juzPromises.set(juz, juzPromise)
+    void juzPromise.catch(() => juzPromises.delete(juz))
+  }
+  if (signal?.aborted) throw new DOMException('تم إلغاء الطلب', 'AbortError')
+  const data = await juzPromise
+  if (signal?.aborted) throw new DOMException('تم إلغاء الطلب', 'AbortError')
+  return data
 }
 
 export const fetchTafsir = (ayah: number, signal?: AbortSignal) => request<{ text: string; number: number }>(`/ayah/${ayah}/ar.muyassar`, signal)
@@ -116,10 +111,34 @@ export const fetchTafsir = (ayah: number, signal?: AbortSignal) => request<{ tex
 export async function searchQuran(query: string, signal?: AbortSignal): Promise<{ matches: (Ayah & { surah: SurahMeta })[] }> {
   const needle = normalizeArabic(query)
   if (!needle) return { matches: [] }
-  const ayahs = await allLocalAyahs(signal)
-  return { matches: ayahs
-    .filter((ayah) => normalizeArabic(ayah.text).includes(needle))
-    .slice(0, 100) as (Ayah & { surah: SurahMeta })[] }
+  if (!searchIndexPromise) {
+    searchIndexPromise = fetch('/quran/search.json', { signal })
+      .then((response) => {
+        if (!response.ok) throw new Error('فهرس البحث غير متاح')
+        return response.json() as Promise<SearchIndexEntry[]>
+      })
+      .catch((error: unknown) => {
+        searchIndexPromise = null
+        throw error
+      })
+  }
+  const [catalog, index] = await Promise.all([fetchSurahs(signal), searchIndexPromise])
+  const surahs = new Map(catalog.map((surah) => [surah.number, surah]))
+  const matches = index
+    .filter(([, , , text]) => normalizeArabic(text).includes(needle))
+    .slice(0, 100)
+    .flatMap(([globalNumber, surahNumber, ayahNumber, text, page, juz]) => {
+      const surah = surahs.get(surahNumber)
+      return surah ? [{
+        number: globalNumber,
+        numberInSurah: ayahNumber,
+        text,
+        page,
+        juz,
+        surah,
+      }] : []
+    })
+  return { matches }
 }
 
 const externalAudioEditions = new Set(['ar.husary', 'ar.minshawi', 'ar.abdulbasit'])

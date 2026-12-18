@@ -18,6 +18,13 @@ function quranDataPlugin(): Plugin {
     return quran
   }
   const catalog = () => readQuran().surahs.map(({ ayahs, ...surah }) => ({ ...surah, numberOfAyahs: ayahs.length }))
+  const ayahsForFilter = (predicate: (ayah: Record<string, unknown>) => boolean) => readQuran().surahs.flatMap((surah) => {
+    const metadata = { ...surah, ayahs: undefined, numberOfAyahs: surah.ayahs.length }
+    delete metadata.ayahs
+    return surah.ayahs
+      .filter((ayah) => predicate(ayah as Record<string, unknown>))
+      .map((ayah) => ({ ...(ayah as Record<string, unknown>), surah: metadata }))
+  })
 
   return {
     name: 'ward-quran-data-split',
@@ -25,11 +32,20 @@ function quranDataPlugin(): Plugin {
       server.middlewares.use((request, response, next) => {
         const pathname = request.url?.split('?')[0] ?? ''
         const surahMatch = pathname.match(/^\/quran\/surahs\/(\d{3})\.json$/)
-        if (pathname !== '/quran/index.json' && !surahMatch) return next()
+        const pageMatch = pathname.match(/^\/quran\/pages\/(\d{3})\.json$/)
+        const juzMatch = pathname.match(/^\/quran\/juz\/(\d{2})\.json$/)
+        if (pathname !== '/quran/index.json' && pathname !== '/quran/search.json' && !surahMatch && !pageMatch && !juzMatch) return next()
         const surahs = readQuran().surahs
-        const payload = pathname === '/quran/index.json'
-          ? catalog()
-          : surahs.find((surah) => surah.number === Number(surahMatch?.[1]))
+        let payload: unknown
+        if (pathname === '/quran/index.json') payload = catalog()
+        else if (pathname === '/quran/search.json') payload = surahs.flatMap((surah) =>
+          surah.ayahs.map((ayah) => {
+            const item = ayah as Record<string, unknown>
+            return [item.number, surah.number, item.numberInSurah, item.text, item.page, item.juz]
+          }))
+        else if (surahMatch) payload = surahs.find((surah) => surah.number === Number(surahMatch[1]))
+        else if (pageMatch) payload = { ayahs: ayahsForFilter((ayah) => ayah.page === Number(pageMatch[1])) }
+        else if (juzMatch) payload = { ayahs: ayahsForFilter((ayah) => ayah.juz === Number(juzMatch[1])) }
         response.statusCode = payload ? 200 : 404
         response.setHeader('Content-Type', 'application/json; charset=utf-8')
         response.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
@@ -38,12 +54,21 @@ function quranDataPlugin(): Plugin {
     },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'quran/index.json', source: JSON.stringify(catalog()) })
+      this.emitFile({ type: 'asset', fileName: 'quran/search.json', source: JSON.stringify(readQuran().surahs.flatMap((surah) =>
+        surah.ayahs.map((ayah) => {
+          const item = ayah as Record<string, unknown>
+          return [item.number, surah.number, item.numberInSurah, item.text, item.page, item.juz]
+        }))) })
       for (const surah of readQuran().surahs) {
         const fileName = `quran/surahs/${String(surah.number).padStart(3, '0')}.json`
         this.emitFile({ type: 'asset', fileName, source: JSON.stringify(surah) })
       }
-      // Kept as a deferred source for page, juz, and full-text searches.
-      this.emitFile({ type: 'asset', fileName: 'quran-data.json', source: readFileSync(quranDataPath) })
+      for (let page = 1; page <= 604; page += 1) {
+        this.emitFile({ type: 'asset', fileName: `quran/pages/${String(page).padStart(3, '0')}.json`, source: JSON.stringify({ ayahs: ayahsForFilter((ayah) => ayah.page === page) }) })
+      }
+      for (let juz = 1; juz <= 30; juz += 1) {
+        this.emitFile({ type: 'asset', fileName: `quran/juz/${String(juz).padStart(2, '0')}.json`, source: JSON.stringify({ ayahs: ayahsForFilter((ayah) => ayah.juz === juz) }) })
+      }
     },
   }
 }
@@ -94,10 +119,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
 
   if (url.origin === self.location.origin && request.mode === 'navigate') {
-    event.respondWith(fetch(request).then(async (response) => {
+      event.respondWith(caches.match('/').then(async (cached) => {
+        const response = await fetch(request).then(async (response) => {
       if (response.ok) await (await caches.open(SHELL_CACHE)).put('/', response.clone())
       return response
-    }).catch(async () => (await caches.match('/')) || Response.error()))
+        }).catch(() => cached)
+        return response || Response.error()
+      }))
     return
   }
 
