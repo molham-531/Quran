@@ -312,6 +312,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [selectedAyah, setSelectedAyah] = useState(lastRead?.ayah ?? 1)
   const [tafsir, setTafsir] = useState('')
   const [tafsirLoading, setTafsirLoading] = useState(false)
+  const [tafsirAyah, setTafsirAyah] = useState<Ayah | null>(null)
   const [savedAyahs, setSavedAyahs] = useState<SavedAyah[]>(savedInitial.ayahs)
   const [enabledRules, setEnabledRules] = useState<Record<string, boolean>>(() => Object.fromEntries(tajweedRules.map((rule) => [rule.id, true])))
   const [selectedRule, setSelectedRule] = useState<TajweedRule | null>(null)
@@ -351,6 +352,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [toast, setToast] = useState('')
   const [retryKey, setRetryKey] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
+  const tafsirRequest = useRef(0)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const accountAudioObjectUrl = useRef<string | null>(null)
   const playbackRun = useRef(0)
@@ -672,20 +674,23 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   }, [browseMode, browseId, savedAyahs, surahNumber])
 
   const openAyah = useCallback(async (ayah: Ayah) => {
+    const requestId = ++tafsirRequest.current
     saveLastRead(ayah)
     setListenPromptAyah(null)
     setReciterPickerAyah(null)
+    setTafsirAyah(ayah)
     setTafsirLoading(true)
     setTafsir('')
     try {
       const result = await fetchTafsir(ayah.number)
-      setTafsir(result.text)
+      if (tafsirRequest.current === requestId) setTafsir(result.text)
     } catch {
-      setTafsir('لم يتوفر التفسير حالياً. جرّب الاتصال بالإنترنت ثم افتح الآية مرة أخرى.')
-    } finally { setTafsirLoading(false) }
+      if (tafsirRequest.current === requestId) setTafsir('لم يتوفر التفسير حالياً. جرّب الاتصال بالإنترنت ثم افتح الآية مرة أخرى.')
+    } finally { if (tafsirRequest.current === requestId) setTafsirLoading(false) }
   }, [saveLastRead])
 
   const chooseSurah = (number: number) => {
+    tafsirRequest.current += 1
     requestedAyah.current = null
     setListenPromptAyah(null)
     setReciterPickerAyah(null)
@@ -695,6 +700,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     setSelectedAyah(1)
     setSearchOpen(false)
     setTafsir('')
+    setTafsirAyah(null)
     if (isFocusMode) rootRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
     else window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -721,6 +727,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   }
 
   const chooseSearchMatch = (match: SearchMatch) => {
+    tafsirRequest.current += 1
     requestedAyah.current = match.numberInSurah
     setBrowseMode('surah')
     setBrowseId(match.surah.number)
@@ -729,6 +736,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     setSearchOpen(false)
     setSearchTerm('')
     setTafsir('')
+    setTafsirAyah(null)
   }
 
   const toggleSaved = (ayah: Ayah) => {
@@ -984,9 +992,11 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   }
 
   const handleAyahClick = (ayah: Ayah) => {
+    tafsirRequest.current += 1
     if (playing) stopPlayback()
     saveLastRead(ayah)
     setTafsir('')
+    setTafsirAyah(null)
     setListenPromptAyah(ayah)
     setReciterPickerAyah(null)
   }
@@ -1180,19 +1190,23 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   }
 
   const changePage = (value: number) => {
+    tafsirRequest.current += 1
     const page = Math.min(604, Math.max(1, value || 1))
     setPageInput(String(page))
     setBrowseMode('page')
     setBrowseId(page)
     setTafsir('')
+    setTafsirAyah(null)
   }
 
   const changeJuz = (value: number) => {
+    tafsirRequest.current += 1
     const juz = Math.min(30, Math.max(1, value || 1))
     setJuzInput(String(juz))
     setBrowseMode('juz')
     setBrowseId(juz)
     setTafsir('')
+    setTafsirAyah(null)
   }
 
   const isSaved = (ayah: Ayah) => savedAyahs.some((item) => item.surah === (ayah.surah?.number ?? surahNumber) && item.ayah === ayah.numberInSurah)
@@ -1232,7 +1246,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
               {searchOpen && (searchResults.length > 0 || searchError || searchTerm.length > 1) && <div className="search-results">
                 <div className="search-results-heading">{searchError || (searchResults.length ? `نتائج البحث · ${arabicNumber(searchResults.length)}` : searchBusy ? 'جارٍ البحث…' : 'لا توجد نتائج بعد')}</div>
                 {searchResults.slice(0, 8).map((match) => <button key={match.number} onClick={() => chooseSearchMatch(match)} className="search-result-item">
-                  <span className="search-result-ayah">{match.text}</span>
+                  <span className="search-result-ayah"><AyahText text={match.text} ayahKey={`search-${match.number}`} colorRules={enabledRules} /></span>
                   <small>{match.surah.name} · الآية {arabicNumber(match.numberInSurah)}</small>
                 </button>)}
                 <button className="search-close" onClick={() => setSearchOpen(false)}>إغلاق</button>
@@ -1360,6 +1374,14 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
                       }}><Headphones size={15} /><span>{item.label}</span>{reciter === item.value && <Check size={14} />}</button>)}
                     </div>
                   </section>}
+                  {tafsirAyah?.number === ayah.number && <section className="tafsir-card" aria-live="polite">
+                    <div className="tafsir-top">
+                      <div className="tafsir-label"><span className="tafsir-icon">ت</span><div><span className="eyebrow">تدبّر الآية {arabicNumber(displayAyahNumber(tafsirAyah))}</span><h3>التفسير الميسّر</h3></div></div>
+                      <button className="close-tafsir" onClick={() => { tafsirRequest.current += 1; setTafsirAyah(null); setTafsir(''); setTafsirLoading(false) }} aria-label="إغلاق التفسير"><X size={17} /></button>
+                    </div>
+                    {tafsirLoading ? <div className="tafsir-loading"><LoaderCircle size={16} className="spin" /> جارٍ تحميل التفسير…</div> : <p>{tafsir}</p>}
+                    {!tafsirLoading && <small>المصدر: التفسير الميسّر · AlQuran Cloud</small>}
+                  </section>}
                   <span
                     className={`ayah-run ${inPracticeRange ? 'ayah-in-range' : ''} ${audioHighlightEnabled && activeAudioAyah === ayah.number ? 'ayah-playing' : ''}`}
                     data-ayah-global={ayah.number}
@@ -1391,7 +1413,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
                 <button onClick={() => { const selected = ayahs.find((ayah) => ayah.numberInSurah === selectedAyah && (ayah.surah?.number ?? surahNumber) === surahNumber); if (selected) void openAyah(selected) }}><CircleHelp size={15} /><span>التفسير</span></button>
               </div>
             </div>}
-            {tafsir && <section className="tafsir-card" aria-live="polite"><div className="tafsir-top"><div className="tafsir-label"><span className="tafsir-icon">ت</span><div><span className="eyebrow">تدبّر الآية {arabicNumber(selectedAyah)}</span><h3>التفسير الميسّر</h3></div></div><button className="close-tafsir" onClick={() => setTafsir('')} aria-label="إغلاق التفسير"><X size={17} /></button></div>{tafsirLoading ? <div className="tafsir-loading"><LoaderCircle size={16} className="spin" /> جارٍ تحميل التفسير…</div> : <p>{tafsir}</p>}<small>المصدر: التفسير الميسّر · AlQuran Cloud</small></section>}
             <div className="ornament ornament-bottom">۞</div>
           </div>
 
