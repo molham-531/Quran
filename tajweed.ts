@@ -1,5 +1,5 @@
 import { tajweedRules } from './data'
-import type { TajweedChunk, TajweedWord } from './types'
+import type { TajweedChunk, TajweedRule, TajweedWord } from './types'
 
 const codeToRule = new Map(tajweedRules.flatMap((rule) => rule.codes.map((code) => [code, rule] as const)))
 const combiningMark = /^\p{M}$/u
@@ -40,22 +40,63 @@ function normalizeGlyphRuns(chunks: TajweedChunk[]): TajweedChunk[] {
 /** Parse AlQuran Cloud's compact [h:9421[ٱ] annotation stream without inserting markup. */
 export function parseTajweed(text: string): TajweedChunk[] {
   const chunks: TajweedChunk[] = []
-  const marker = /\[([a-z])(?::\d+)?\[([^\]]*)\]/gu
+  const marker = /\[([a-z])(?::\d+)?\[/uy
   // AlQuran Cloud uses U+0672 in positions where the Uthmani text needs the
   // superscript alef mark. Normalize before splitting rule runs so U+0670
   // stays attached to its base and cannot be colored as a floating glyph.
   const quranText = text.replace(/\u0672/gu, '\u0670').replace(/\u06ED/gu, '')
-  let cursor = 0
-  for (const match of quranText.matchAll(marker)) {
-    const start = match.index ?? 0
-    if (start > cursor) chunks.push({ text: quranText.slice(cursor, start) })
-    const code = match[1]
-    const value = match[2]
-    const rule = codeToRule.get(code)
-    if (value) chunks.push({ text: value, ...(rule ? { rule } : {}) })
-    cursor = start + match[0].length
+  const activeRules: (TajweedRule | undefined)[] = []
+  let pendingText = ''
+  let pendingRule: TajweedRule | undefined
+  const activeRule = () => {
+    for (let index = activeRules.length - 1; index >= 0; index -= 1) {
+      if (activeRules[index]) return activeRules[index]
+    }
+    return undefined
   }
-  if (cursor < quranText.length) chunks.push({ text: quranText.slice(cursor) })
+  const flushText = () => {
+    if (pendingText) chunks.push({ text: pendingText, ...(pendingRule ? { rule: pendingRule } : {}) })
+    pendingText = ''
+  }
+
+  let cursor = 0
+  while (cursor < quranText.length) {
+    if (quranText[cursor] === '[') {
+      marker.lastIndex = cursor
+      const match = marker.exec(quranText)
+      if (match) {
+        flushText()
+        activeRules.push(codeToRule.get(match[1]))
+        cursor = marker.lastIndex
+        pendingRule = activeRule()
+        continue
+      }
+      cursor += 1
+      continue
+    }
+
+    if (quranText[cursor] === ']' && activeRules.length) {
+      flushText()
+      activeRules.pop()
+      cursor += 1
+      pendingRule = activeRule()
+      continue
+    }
+    if (quranText[cursor] === ']') {
+      cursor += 1
+      continue
+    }
+
+    const character = String.fromCodePoint(quranText.codePointAt(cursor)!)
+    const rule = activeRule()
+    if (pendingText && pendingRule !== rule) {
+      flushText()
+      pendingRule = rule
+    }
+    pendingText += character
+    cursor += character.length
+  }
+  flushText()
   return normalizeGlyphRuns(chunks.length ? chunks : [{ text: quranText }])
 }
 
