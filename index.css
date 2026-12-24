@@ -126,10 +126,26 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   object-fit: cover;
   border-radius: 0;
   background: #173b31;
+  transform-origin: center;
+}
+.intro-video-backdrop.is-exiting {
+  pointer-events: none;
+  animation: intro-swipe-out 1600ms cubic-bezier(.65, 0, .35, 1) forwards;
+}
+.intro-video-backdrop.is-exiting .intro-video {
+  animation: intro-logo-pull 1600ms cubic-bezier(.65, 0, .35, 1) forwards;
 }
 @keyframes intro-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+@keyframes intro-swipe-out {
+  0% { opacity: 1; transform: translateY(0); clip-path: inset(0 0 0 0); }
+  100% { opacity: 0; transform: translateY(-12%); clip-path: inset(0 0 100% 0); }
+}
+@keyframes intro-logo-pull {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(.96) translateY(-8%); opacity: 0; }
 }
 
 .app-shell { min-height: 100vh; background: var(--page); color: var(--ink); transition: background 220ms, color 220ms; }
@@ -170,7 +186,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .daily-verse { color: var(--muted); font-size: 11px; display: inline-flex; gap: 8px; align-items: center; }
 .live-dot { width: 6px; height: 6px; background: var(--gold); border-radius: 50%; box-shadow: 0 0 0 3px var(--gold-pale); }
 
-.main-layout { width: min(1390px, calc(100% - 56px)); margin: 14px auto 105px; display: grid; grid-template-columns: 327px minmax(0, 1fr); align-items: start; gap: 25px; direction: rtl; }
+.main-layout { width: min(1390px, calc(100% - 56px)); margin: 14px auto 105px; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 25px; direction: rtl; }
 .side-column { display: flex; flex-direction: column; gap: 17px; }
 .reader-column { min-width: 0; }
 .card { border: 1px solid var(--line); background: var(--surface); border-radius: 15px; box-shadow: var(--shadow); }
@@ -492,7 +508,7 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
 
 @media (max-width: 1120px) {
   .topbar { gap: 18px; }
-  .main-layout { grid-template-columns: 298px minmax(0, 1fr); gap: 17px; }
+  .main-layout { grid-template-columns: minmax(0, 1fr); gap: 17px; }
   .main-nav { gap: 0; }
   .nav-item { padding: 0 10px; }
   .search-field { width: 208px; }
@@ -521,11 +537,11 @@ html[data-theme='dark'] .recognized-wrong { color: #ff667f; }
   .tajweed-bar { padding-inline: 13px; gap: 7px; }
 }
 @media (min-width: 901px) and (max-width: 1120px) {
-  .main-layout { grid-template-columns: minmax(250px, 28vw) minmax(0, 1fr); gap: 20px; width: calc(100% - 40px); }
+  .main-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; width: calc(100% - 40px); }
   .side-column { gap: 13px; }
 }
 @media (min-width: 740px) and (max-width: 900px) and (orientation: landscape) {
-  .main-layout { display: grid; grid-template-columns: minmax(220px, 27vw) minmax(0, 1fr); width: calc(100% - 32px); margin: 10px auto 90px; gap: 18px; }
+  .main-layout { display: grid; grid-template-columns: minmax(0, 1fr); width: calc(100% - 32px); margin: 10px auto 90px; gap: 18px; }
   .reader-column { order: initial; width: auto; }
   .side-column { order: initial; width: auto; display: flex; gap: 12px; }
   .progress-card, .navigation-card { min-height: auto; }
@@ -725,7 +741,7 @@ html[data-theme='dark'] {
 .hero-rosette { color: #d2b571; font-size: 26px; line-height: 1; }
 .hero-ornament strong { color: #f2e5c4; font-family: 'UthmaniHafs', 'AmiriQuranMarks', serif; font-size: 17px; font-weight: 400; }
 .hero-ornament small { color: rgba(245, 243, 232, .65); font-size: 9px; }
-.main-layout { width: min(1450px, calc(100% - 64px)); margin: 15px auto 10px; grid-template-columns: minmax(292px, 330px) minmax(0, 1fr); gap: 26px; }
+.main-layout { width: min(1450px, calc(100% - 64px)); margin: 15px auto 10px; grid-template-columns: minmax(0, 1fr); gap: 26px; }
 .card { border-radius: 19px; box-shadow: var(--shadow); }
 .progress-card, .navigation-card, .practice-card, .key-card { border-color: color-mix(in srgb, var(--line) 82%, var(--green-pale)); }
 .progress-card { padding: 23px 23px 17px; }
@@ -761,7 +777,7 @@ html[data-theme='dark'] {
 .auth-footnote { text-align: center; }
 
 @media (max-width: 1120px) {
-  .main-layout { width: calc(100% - 40px); grid-template-columns: minmax(250px, 28vw) minmax(0, 1fr); gap: 20px; }
+  .main-layout { width: calc(100% - 40px); grid-template-columns: minmax(0, 1fr); gap: 20px; }
 }
 @media (max-width: 900px) {
   .topbar { gap: 16px; }

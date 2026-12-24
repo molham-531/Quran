@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react'
 import {
-  ArrowDown, ArrowLeft, ArrowRight, Bookmark, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight,
-  CircleHelp, Clock3, Cloud, CloudOff, Copy, Expand, Headphones, Heart, Layers3, ListFilter, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
+  ArrowDown, ArrowLeft, ArrowRight, Bookmark, BookOpen, Check, ChevronLeft,
+  CircleHelp, Clock3, Cloud, CloudOff, Copy, Expand, Headphones, Heart, Layers3, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
   Moon, Palette, Search, Sun, UserRound, X,
 } from 'lucide-react'
 import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAudioUrl, fetchSurahAyahs, fetchSurahs, fetchTafsir, getImmediateSurahAudioUrl, hasExternalAudio, hasExternalAudioForSurah, primeRangeTrack, searchQuran } from './api'
@@ -326,8 +326,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [searchBusy, setSearchBusy] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchError, setSearchError] = useState('')
-  const [pageInput, setPageInput] = useState(String(lastRead?.browseMode === 'page' ? lastRead.browseId : 1))
-  const [juzInput, setJuzInput] = useState(String(lastRead?.browseMode === 'juz' ? lastRead.browseId : 1))
   const [rangeStart, setRangeStart] = useState(1)
   const [rangeEnd, setRangeEnd] = useState(7)
   const [repeatCount, setRepeatCount] = useState(3)
@@ -372,9 +370,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const currentSurah = surahs.find((surah) => surah.number === surahNumber) ?? fallbackSurahs[surahNumber - 1]
   const maxAyah = currentSurah?.numberOfAyahs ?? 7
   const displayAyahNumber = (ayah: Ayah) => ayah.numberInSurah || 1
-  const savedCount = savedAyahs.length
-  const completion = Math.min(100, Math.round((savedCount / 6236) * 100))
-  const currentSurahSaved = savedAyahs.filter((ayah) => ayah.surah === surahNumber).length
   const correctSpeechCount = Object.values(speechMarks).reduce((count, marks) => count + marks.correct.length, 0)
   const wrongSpeechCount = Object.values(speechMarks).reduce((count, marks) => count + marks.wrong.length, 0)
 
@@ -1192,7 +1187,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const changePage = (value: number) => {
     tafsirRequest.current += 1
     const page = Math.min(604, Math.max(1, value || 1))
-    setPageInput(String(page))
     setBrowseMode('page')
     setBrowseId(page)
     setTafsir('')
@@ -1202,7 +1196,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const changeJuz = (value: number) => {
     tafsirRequest.current += 1
     const juz = Math.min(30, Math.max(1, value || 1))
-    setJuzInput(String(juz))
     setBrowseMode('juz')
     setBrowseId(juz)
     setTafsir('')
@@ -1293,29 +1286,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       </div>}
 
       <main className="main-layout">
-        {!isFocusMode && <aside className="side-column">
-          <section className="card progress-card" id="progress-card">
-      <div className="progress-topline"><div><span className="eyebrow">رحلتك مع القرآن</span><h2>كل آية، أثرٌ طيب</h2></div><div className="progress-emblem"><BookOpen size={18} /></div></div>
-            <div className="progress-numbers"><strong>{arabicNumber(savedCount)}</strong><span>آية محفوظة</span><small>{completion}%</small></div>
-            <div className="progress-track"><span style={{ width: `${completion}%` }} /></div>
-            <div className="progress-foot"><span>من أصل ٦٬٢٣٦ آية</span><span>{savedCount ? 'أحسنت، واصل' : 'ابدأ بحفظ آية اليوم'}</span></div>
-            <div className="today-goal"><div className="goal-icon"><Heart size={15} /></div><span>{currentSurahSaved ? `حفظت ${arabicNumber(currentSurahSaved)} آيات من ${currentSurah?.name}` : 'احفظ آية لتبدأ سجلّك'}</span><ArrowLeft size={14} /></div>
-          </section>
-
-          <section className="card navigation-card">
-            <div className="card-heading"><div><span className="eyebrow">تنقّل بسهولة</span><h2>فهرس المصحف</h2></div><ListFilter size={17} className="muted-icon" /></div>
-            <label className="field-label" htmlFor="surah-select">السورة</label>
-            <div className="select-wrap surah-select-wrap"><select id="surah-select" value={browseMode === 'surah' ? browseId : surahNumber} onChange={(event) => chooseSurah(Number(event.target.value))}>{surahs.map((surah) => <option value={surah.number} key={surah.number}>{arabicNumber(surah.number)} · {surah.name}</option>)}</select><ChevronDown size={15} /></div>
-            <div className="nav-shortcuts">
-              <label className={`shortcut-field ${browseMode === 'page' ? 'shortcut-active' : ''}`}><span>الصفحة</span><div><input aria-label="رقم الصفحة" type="number" min={1} max={604} value={pageInput} onChange={(event) => setPageInput(event.target.value)} onBlur={() => changePage(Number(pageInput))} onKeyDown={(event) => { if (event.key === 'Enter') changePage(Number(pageInput)) }} /><button aria-label="انتقل إلى الصفحة" onClick={() => changePage(Number(pageInput))}><ArrowLeft size={14} /></button></div></label>
-              <label className={`shortcut-field ${browseMode === 'juz' ? 'shortcut-active' : ''}`}><span>الجزء</span><div><input aria-label="رقم الجزء" type="number" min={1} max={30} value={juzInput} onChange={(event) => setJuzInput(event.target.value)} onBlur={() => changeJuz(Number(juzInput))} onKeyDown={(event) => { if (event.key === 'Enter') changeJuz(Number(juzInput)) }} /><button aria-label="انتقل إلى الجزء" onClick={() => changeJuz(Number(juzInput))}><ArrowLeft size={14} /></button></div></label>
-            </div>
-            <div className="surah-summary"><div className="surah-summary-icon">۞</div><div><strong>{currentSurah?.name}</strong><span>{currentSurah?.revelationType === 'Medinan' ? 'مدنية' : 'مكية'} · {arabicNumber(maxAyah)} آية</span></div><button title="السورة السابقة" onClick={() => chooseSurah(Math.max(1, surahNumber - 1))}><ChevronRight size={15} /></button><button title="السورة التالية" onClick={() => chooseSurah(Math.min(114, surahNumber + 1))}><ChevronLeft size={15} /></button></div>
-          </section>
-
-          <div className="aside-footer"><span>﴿</span> اللهم اجعل القرآن ربيع قلوبنا <span>﴾</span></div>
-        </aside>}
-
         <section className="reader-column">
           <div className="reader-toolbar">
             <div className="reader-location"><span className="location-mark">۞</span><span>{browseMode === 'surah' ? 'سورة' : browseMode === 'page' ? 'صفحة' : 'الجزء'} {browseMode === 'surah' ? currentSurah?.name : arabicNumber(browseId)}</span><span className="location-dot">·</span><span>{browseMode === 'surah' ? (currentSurah?.revelationType === 'Medinan' ? 'مدنية' : 'مكية') : `سورة ${currentSurah?.name}`}</span></div>

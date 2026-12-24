@@ -189,9 +189,9 @@ function mergeProgress(account: SavedProgress, guest: SavedProgress): SavedProgr
   return { ayahs: [...saved.values()], lastRead: account.lastRead ?? guest.lastRead }
 }
 
-function IntroVideo({ onClose }: { onClose: () => void }) {
+function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolean }) {
   return (
-    <div className="intro-video-backdrop" role="dialog" aria-modal="true" aria-label="مقدمة الموقع">
+    <div className={`intro-video-backdrop ${exiting ? 'is-exiting' : ''}`} role="dialog" aria-modal="true" aria-label="مقدمة الموقع">
       <video
         className="intro-video"
         src="/Quran_logo.mp4"
@@ -201,6 +201,7 @@ function IntroVideo({ onClose }: { onClose: () => void }) {
         preload="auto"
         onEnded={onClose}
         onError={onClose}
+        onLoadedMetadata={(event) => { event.currentTarget.playbackRate = 0.72 }}
         aria-label="شعار وِرد المتحرك"
       />
     </div>
@@ -216,11 +217,14 @@ export default function AuthGate() {
   const [showLogin, setShowLogin] = useState(false)
   const [showVerification, setShowVerification] = useState(false)
   const [showIntro, setShowIntro] = useState(true)
+  const [introExiting, setIntroExiting] = useState(false)
   const loginRequested = useRef(false)
   const loadRun = useRef(0)
 
   const closeIntro = () => {
-    setShowIntro(false)
+    if (introExiting) return
+    setIntroExiting(true)
+    window.setTimeout(() => setShowIntro(false), 1600)
   }
   const signInButton = () => {
     if (user && !emailVerified) setShowVerification(true)
@@ -292,7 +296,7 @@ export default function AuthGate() {
   if (showVerification && user && !emailVerified) {
     return (
       <>
-        {showIntro && <IntroVideo onClose={closeIntro} />}
+        {showIntro && <IntroVideo onClose={closeIntro} exiting={introExiting} />}
         <EmailVerificationScreen user={user} onVerified={() => { setEmailVerified(true); setShowVerification(false) }} onSignOut={signOut} onGuest={() => setShowVerification(false)} />
       </>
     )
@@ -300,7 +304,7 @@ export default function AuthGate() {
   if (showLogin && !user) {
     return (
       <>
-        {showIntro && <IntroVideo onClose={closeIntro} />}
+        {showIntro && <IntroVideo onClose={closeIntro} exiting={introExiting} />}
         <LoginScreen onGuest={() => setShowLogin(false)} />
       </>
     )
@@ -308,14 +312,14 @@ export default function AuthGate() {
   if (user && emailVerified && progress) {
     return (
       <>
-        {showIntro && <IntroVideo onClose={closeIntro} />}
+        {showIntro && <IntroVideo onClose={closeIntro} exiting={introExiting} />}
         <App key={user.uid} uid={user.uid} userLabel={user.displayName || user.email || 'حسابي'} initialProgress={progress} progressError={progressError} onSignIn={signInButton} onSignOut={signOut} />
       </>
     )
   }
   return (
     <>
-      {showIntro && <IntroVideo onClose={closeIntro} />}
+      {showIntro && <IntroVideo onClose={closeIntro} exiting={introExiting} />}
       <App key="guest" uid={null} userLabel="قارئ" initialProgress={guestProgress} progressError={false} onSignIn={signInButton} onSignOut={signOut} />
     </>
   )
