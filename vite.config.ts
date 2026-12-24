@@ -84,12 +84,16 @@ function offlineServiceWorker(): Plugin {
         'icon-512.png',
         'uthmani-hafs-am9li9.otf',
         'amiri-quran.ttf',
+        'Quran_logo.mp4',
         'quran/index.json',
         'quran/surahs/001.json',
       ]
       for (const fileName of rootAssets) {
         if (fileName.startsWith('quran/')) continue
-        this.emitFile({ type: 'asset', fileName, source: readFileSync(resolve(projectRoot, fileName)) })
+        const sourcePath = fileName === 'Quran_logo.mp4'
+          ? resolve(projectRoot, 'public', fileName)
+          : resolve(projectRoot, fileName)
+        this.emitFile({ type: 'asset', fileName, source: readFileSync(sourcePath) })
       }
       const bundledAssets = Object.values(bundle)
         .filter((entry) => (entry.type === 'chunk' && !entry.isDynamicEntry) || (entry.type === 'asset' && entry.fileName !== 'index.html' && entry.fileName !== 'sw.js' && entry.fileName !== 'quran-data.json' && !entry.fileName.startsWith('quran/')))

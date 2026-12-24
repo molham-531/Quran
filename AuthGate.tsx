@@ -200,6 +200,7 @@ function IntroVideo({ onClose }: { onClose: () => void }) {
         playsInline
         preload="auto"
         onEnded={onClose}
+        onError={onClose}
         aria-label="شعار وِرد المتحرك"
       />
     </div>
