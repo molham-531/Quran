@@ -194,11 +194,14 @@ function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolea
     <div
       className={`intro-video-backdrop ${exiting ? 'is-exiting' : ''}`}
       style={{
-        background: '#0F5D4A',
+        position: 'fixed',
+        inset: 0,
+        zIndex: 99999,
+        background: '#1b5c43',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        paddingBottom: '10vh', // يرفع المحتوى للأعلى بنعومة دون التداخل مع حركة الخروج
+        paddingBottom: '10vh',
       }}
       role="dialog"
       aria-modal="true"
@@ -219,12 +222,15 @@ function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolea
         preload="auto"
         onEnded={onClose}
         onError={onClose}
-        onLoadedMetadata={(event) => { event.currentTarget.playbackRate = 0.72 }}
+        onLoadedMetadata={(event) => {
+          event.currentTarget.playbackRate = 0.72
+        }}
         aria-label="شعار ورد المتحرك"
       />
     </div>
   )
 }
+
 
 
 
