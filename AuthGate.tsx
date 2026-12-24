@@ -189,6 +189,23 @@ function mergeProgress(account: SavedProgress, guest: SavedProgress): SavedProgr
   return { ayahs: [...saved.values()], lastRead: account.lastRead ?? guest.lastRead }
 }
 
+function IntroVideo({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="intro-video-backdrop" role="dialog" aria-modal="true" aria-label="مقدمة الموقع">
+      <video
+        className="intro-video"
+        src="/Quran_logo.mp4"
+        autoPlay
+        muted
+        playsInline
+        preload="auto"
+        onEnded={onClose}
+        aria-label="شعار وِرد المتحرك"
+      />
+    </div>
+  )
+}
+
 export default function AuthGate() {
   const [user, setUser] = useState<User | null>(null)
   const [emailVerified, setEmailVerified] = useState(false)
@@ -197,8 +214,13 @@ export default function AuthGate() {
   const [guestProgress] = useState(readGuestProgress)
   const [showLogin, setShowLogin] = useState(false)
   const [showVerification, setShowVerification] = useState(false)
+  const [showIntro, setShowIntro] = useState(true)
   const loginRequested = useRef(false)
   const loadRun = useRef(0)
+
+  const closeIntro = () => {
+    setShowIntro(false)
+  }
   const signInButton = () => {
     if (user && !emailVerified) setShowVerification(true)
     else { loginRequested.current = true; setShowLogin(true) }
@@ -267,11 +289,33 @@ export default function AuthGate() {
   }
 
   if (showVerification && user && !emailVerified) {
-    return <EmailVerificationScreen user={user} onVerified={() => { setEmailVerified(true); setShowVerification(false) }} onSignOut={signOut} onGuest={() => setShowVerification(false)} />
+    return (
+      <>
+        {showIntro && <IntroVideo onClose={closeIntro} />}
+        <EmailVerificationScreen user={user} onVerified={() => { setEmailVerified(true); setShowVerification(false) }} onSignOut={signOut} onGuest={() => setShowVerification(false)} />
+      </>
+    )
   }
-  if (showLogin && !user) return <LoginScreen onGuest={() => setShowLogin(false)} />
+  if (showLogin && !user) {
+    return (
+      <>
+        {showIntro && <IntroVideo onClose={closeIntro} />}
+        <LoginScreen onGuest={() => setShowLogin(false)} />
+      </>
+    )
+  }
   if (user && emailVerified && progress) {
-    return <App key={user.uid} uid={user.uid} userLabel={user.displayName || user.email || 'حسابي'} initialProgress={progress} progressError={progressError} onSignIn={signInButton} onSignOut={signOut} />
+    return (
+      <>
+        {showIntro && <IntroVideo onClose={closeIntro} />}
+        <App key={user.uid} uid={user.uid} userLabel={user.displayName || user.email || 'حسابي'} initialProgress={progress} progressError={progressError} onSignIn={signInButton} onSignOut={signOut} />
+      </>
+    )
   }
-  return <App key="guest" uid={null} userLabel="قارئ" initialProgress={guestProgress} progressError={false} onSignIn={signInButton} onSignOut={signOut} />
+  return (
+    <>
+      {showIntro && <IntroVideo onClose={closeIntro} />}
+      <App key="guest" uid={null} userLabel="قارئ" initialProgress={guestProgress} progressError={false} onSignIn={signInButton} onSignOut={signOut} />
+    </>
+  )
 }

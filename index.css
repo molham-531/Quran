@@ -109,6 +109,29 @@ button { color: inherit; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgba(92, 133, 97, 0.33); outline-offset: 2px; }
 ::selection { background: #dce8d9; color: #24372a; }
 
+.intro-video-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  overflow: hidden;
+  background: #173b31;
+  animation: intro-fade-in 180ms ease-out both;
+}
+.intro-video {
+  width: 100vw;
+  height: 100dvh;
+  object-fit: cover;
+  border-radius: 0;
+  background: #173b31;
+}
+@keyframes intro-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .app-shell { min-height: 100vh; background: var(--page); color: var(--ink); transition: background 220ms, color 220ms; }
 .app-shell:not(.focus-mode) { padding-bottom: 24px; }
 .app-shell:not(.focus-mode).keybar-open { padding-bottom: 104px; }
