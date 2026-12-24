@@ -207,9 +207,10 @@ function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolea
         className="intro-video"
         style={{
           width: '100%',
-          height: '100%',
+          height: '85vh', // يعطي مساحة تنفس مريحة في الأعلى والأسفل
           objectFit: 'contain',
           mixBlendMode: 'lighten',
+          transform: 'translateY(-5vh)', // يوازن الفراغ العلوي مع السفلي تماماً
         }}
         src="/Quran_logo.mp4"
         autoPlay
