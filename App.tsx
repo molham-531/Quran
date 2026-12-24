@@ -2,15 +2,14 @@ import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties,
 import {
   ArrowDown, ArrowLeft, ArrowRight, Bookmark, BookOpen, Check, ChevronLeft,
   CircleHelp, Clock3, Cloud, CloudOff, Copy, Expand, Headphones, Heart, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
-  Moon, Palette, Search, Sun, UserRound, X,
+  Moon, Search, Sun, UserRound, X,
 } from 'lucide-react'
 import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAudioUrl, fetchSurahAyahs, fetchSurahs, fetchTafsir, getImmediateSurahAudioUrl, primeRangeTrack, searchQuran } from './api'
-import type { Ayah, BrowseMode, SurahMeta, TajweedRule, ViewMode } from './types'
 import type { SavedProgress } from './firebase'
 import { fallbackSurahs, sampleAyahs, tajweedRules } from './data'
+import type { Ayah, BrowseMode, SurahMeta, ViewMode } from './types'
 import { normalizeArabic, tajweedWords } from './tajweed'
 import AyahText from './AyahText'
-import TajweedBar from './TajweedBar'
 import { reciters } from './MemorizationPanel'
 import PwaInstallButton from './PwaInstallButton'
 
@@ -231,10 +230,8 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [tafsirAyah, setTafsirAyah] = useState<Ayah | null>(null)
   const [savedAyahs, setSavedAyahs] = useState<SavedAyah[]>(savedInitial.ayahs)
   const [enabledRules, setEnabledRules] = useState<Record<string, boolean>>(() => Object.fromEntries(tajweedRules.map((rule) => [rule.id, true])))
-  const [selectedRule, setSelectedRule] = useState<TajweedRule | null>(null)
   const [isFocusMode, setIsFocusMode] = useState(false)
   const [floatingVisible, setFloatingVisible] = useState(true)
-  const [keyOpen, setKeyOpen] = useState(false)
   const [fontScale, setFontScale] = useState(1)
   const [searchTerm, setSearchTerm] = useState('')
   const [searchResults, setSearchResults] = useState<SearchMatch[]>([])
@@ -770,12 +767,10 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
       setIsFocusMode(false)
       setFloatingVisible(true)
-      setKeyOpen(false)
       return
     }
     setIsFocusMode(true)
     setFloatingVisible(true)
-    setKeyOpen(true)
     window.setTimeout(() => rootRef.current?.scrollTo({ top: 0 }), 20)
     if (document.documentElement.requestFullscreen) void document.documentElement.requestFullscreen().catch(() => undefined)
   }
@@ -785,11 +780,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     const top = rootRef.current?.scrollTop ?? 0
     setFloatingVisible(top <= 4)
   }
-
-  const toggleRuleGroup = (ids: string[]) => setEnabledRules((rules) => {
-    const shouldEnable = ids.some((id) => rules[id] === false)
-    return { ...rules, ...Object.fromEntries(ids.map((id) => [id, shouldEnable])) }
-  })
 
   const revealWord = (key: string) => {
     setRevealedWords((items) => ({ ...items, [key]: true }))
@@ -832,16 +822,13 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   }
 
   return (
-    <div ref={rootRef} className={`app-shell ${isFocusMode ? 'focus-mode' : ''} ${keyOpen ? 'keybar-open' : ''}`} onScroll={onReaderScroll}>
+    <div ref={rootRef} className={`app-shell ${isFocusMode ? 'focus-mode' : ''}`} onScroll={onReaderScroll}>
       {!isFocusMode && <>
         <header className="topbar">
           <div className="brand-lockup">
             <div className="brand-mark"><span>و</span></div>
             <div className="brand-name"><strong>وِرد</strong><small>مصحفٌ بصوتٍ ولون</small></div>
           </div>
-          <nav className="main-nav" aria-label="التنقل الرئيسي">
-            <button className="nav-item active"><BookOpen size={16} /> المصحف</button>
-          </nav>
           <div className="top-actions">
             <div className="search-wrap">
               <label className="search-field">
@@ -1035,30 +1022,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
 
       {!isFocusMode && <footer className="app-footer"><span>وِرد</span><span>﴿ وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا ﴾</span><button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>إلى الأعلى <ArrowDown size={13} /></button></footer>}
 
-      <TajweedBar open={keyOpen} active={enabledRules} onToggleGroup={toggleRuleGroup} onSelect={setSelectedRule} />
-
-      <button
-        className={`floating-key-button ${keyOpen ? 'is-open' : ''}`}
-        onClick={() => setKeyOpen((open) => !open)}
-        aria-label={keyOpen ? 'إخفاء مفتاح الألوان' : 'إظهار مفتاح الألوان'}
-        aria-expanded={keyOpen}
-        aria-controls="tajweed-bar"
-        title={keyOpen ? 'إخفاء مفتاح الألوان' : 'إظهار مفتاح الألوان'}
-      ><Palette size={16} /><span className="sr-only">مفتاح الألوان</span></button>
-
-      {selectedRule && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedRule(null)}><section className="rule-modal" role="dialog" aria-modal="true" aria-labelledby="rule-title" onClick={(event) => event.stopPropagation()}>
-        <button className="modal-close" onClick={() => setSelectedRule(null)} aria-label="إغلاق"><X size={18} /></button>
-        <span className="rule-modal-dot" style={{ background: selectedRule.color }} />
-        <span className="eyebrow">حكم من أحكام التجويد</span><h2 id="rule-title">{selectedRule.title}</h2><p>{selectedRule.description}</p>
-        <div className="rule-example"><small>مثال</small><strong>{selectedRule.example}</strong></div>
-        {!selectedRule.supported && <div className="unsupported-note">للتعلّم فقط: مصدر التلوين الحالي لا يضع علامة مستقلة لهذا الحكم.</div>}
-        {selectedRule.supported && <button className="button-primary full-width" onClick={() => {
-          const ruleIds = selectedRule.codes.length ? selectedRule.codes : [selectedRule.id]
-          const shouldEnable = ruleIds.some((id) => enabledRules[id] === false)
-          setEnabledRules((rules) => ({ ...rules, ...Object.fromEntries(ruleIds.map((id) => [id, shouldEnable])) }))
-          setSelectedRule(null)
-        }}>{selectedRule.codes.every((id) => enabledRules[id] !== false) ? 'أخفِ هذا اللون أثناء القراءة' : 'أظهر هذا اللون أثناء القراءة'}</button>}
-      </section></div>}
 
       {toast && <div className="toast-message"><Check size={16} /> {toast}</div>}
       <div className="sr-only" aria-live="polite">{playing ? `الآية ${activeAudioAyah}، التكرار ${repeatProgress}` : ''}</div>

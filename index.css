@@ -150,7 +150,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 
 .app-shell { min-height: 100vh; background: var(--page); color: var(--ink); transition: background 220ms, color 220ms; }
 .app-shell:not(.focus-mode) { padding-bottom: 24px; }
-.app-shell:not(.focus-mode).keybar-open { padding-bottom: 104px; }
 .topbar { height: 78px; padding: 0 max(28px, calc((100vw - 1390px) / 2)); display: flex; align-items: center; gap: 44px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .brand-lockup { display: flex; align-items: center; gap: 10px; min-width: 145px; }
 .brand-mark { width: 42px; height: 42px; display: grid; place-items: center; position: relative; border: 1px solid rgba(187, 154, 86, 0.48); border-radius: 14px 14px 14px 5px; color: var(--green-deep); background: var(--green-pale); transform: rotate(-3deg); }
