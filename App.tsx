@@ -1,17 +1,17 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react'
 import {
   ArrowDown, ArrowLeft, ArrowRight, Bookmark, BookOpen, Check, ChevronLeft,
-  CircleHelp, Clock3, Cloud, CloudOff, Copy, Expand, Headphones, Heart, Layers3, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
+  CircleHelp, Clock3, Cloud, CloudOff, Copy, Expand, Headphones, Heart, LoaderCircle, LogOut, Maximize2, Minimize2, Minus, Plus,
   Moon, Palette, Search, Sun, UserRound, X,
 } from 'lucide-react'
-import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAudioUrl, fetchSurahAyahs, fetchSurahs, fetchTafsir, getImmediateSurahAudioUrl, hasExternalAudio, hasExternalAudioForSurah, primeRangeTrack, searchQuran } from './api'
+import { fetchAyahRangeSegment, fetchAyahRangeTrack, fetchJuzAyahs, fetchPageAyahs, fetchSurahAudioUrl, fetchSurahAyahs, fetchSurahs, fetchTafsir, getImmediateSurahAudioUrl, primeRangeTrack, searchQuran } from './api'
 import type { Ayah, BrowseMode, SurahMeta, TajweedRule, ViewMode } from './types'
 import type { SavedProgress } from './firebase'
 import { fallbackSurahs, sampleAyahs, tajweedRules } from './data'
 import { normalizeArabic, tajweedWords } from './tajweed'
 import AyahText from './AyahText'
 import TajweedBar from './TajweedBar'
-import MemorizationPanel, { reciters } from './MemorizationPanel'
+import { reciters } from './MemorizationPanel'
 import PwaInstallButton from './PwaInstallButton'
 
 type SearchMatch = Ayah & { surah: SurahMeta }
@@ -19,7 +19,6 @@ type SavedAyah = { surah: number; ayah: number }
 type SavedState = SavedProgress
 type CachedContent = { browseMode: BrowseMode; browseId: number; ayahs: Ayah[] }
 type SpeechMarks = Record<number, { correct: number[]; wrong: number[] }>
-type SpokenWord = { text: string; correct: boolean }
 type RecitationTarget = { ayah: number; wordIndex: number; variants: string[]; spokenSequences?: string[][] }
 const VODAFONE_CASH_DONATION_NUMBER = '+201097536921'
 const BANK_DONATION_ACCOUNT_NUMBER = '7071000252510283'
@@ -212,89 +211,6 @@ function findRepeatedMatch(targets: RecitationTarget[], spoken: string[], cursor
   return best
 }
 
-function compareRecitation(targetAyahs: Ayah[], transcript: string) {
-  const targets = makeRecitationTargets(targetAyahs)
-  const spoken = normalizeRecitationWord(transcript).split(' ').filter(Boolean)
-  const marks: SpeechMarks = {}
-  const spokenWords: SpokenWord[] = []
-  let cursor = 0
-
-  const mark = (ayah: number, wordIndex: number, status: 'correct' | 'wrong') => {
-    const entry = marks[ayah] ?? { correct: [], wrong: [] }
-    const opposite = status === 'correct' ? 'wrong' : 'correct'
-    entry[opposite] = entry[opposite].filter((index) => index !== wordIndex)
-    if (!entry[status].includes(wordIndex)) entry[status].push(wordIndex)
-    marks[ayah] = entry
-  }
-
-  const appendMatchedWords = (spokenIndex: number, spokenCount: number) => {
-    for (const word of spoken.slice(spokenIndex, spokenIndex + spokenCount)) spokenWords.push({ text: word, correct: true })
-  }
-
-  let spokenIndex = 0
-  while (spokenIndex < spoken.length) {
-    if (cursor >= targets.length) {
-      const repeated = findRepeatedMatch(targets, spoken, cursor, spokenIndex)
-      if (repeated) {
-        for (const previous of repeated.targetMatches) {
-          for (let offset = 0; offset < previous.targetCount; offset += 1) {
-            const target = targets[previous.targetIndex + offset]
-            mark(target.ayah, target.wordIndex, 'correct')
-          }
-        }
-        spokenIndex += repeated.spokenCount
-      } else {
-        spokenWords.push({ text: spoken[spokenIndex], correct: false })
-        spokenIndex += 1
-      }
-      continue
-    }
-
-    const currentMatch = matchAt(targets, cursor, spoken, spokenIndex)
-    if (currentMatch) {
-      for (let offset = 0; offset < currentMatch.targetCount; offset += 1) {
-        const target = targets[cursor + offset]
-        mark(target.ayah, target.wordIndex, 'correct')
-      }
-      appendMatchedWords(spokenIndex, currentMatch.spokenCount)
-      cursor += currentMatch.targetCount
-      spokenIndex += currentMatch.spokenCount
-      continue
-    }
-
-    const forward = findForwardMatch(targets, spoken, cursor, spokenIndex)
-    const repeated = findRepeatedMatch(targets, spoken, cursor, spokenIndex)
-    if (repeated && (!forward || (forward.targetIndex - cursor > 3 && forward.context < 2))) {
-      for (const previous of repeated.targetMatches) {
-        for (let offset = 0; offset < previous.targetCount; offset += 1) {
-          const target = targets[previous.targetIndex + offset]
-          mark(target.ayah, target.wordIndex, 'correct')
-        }
-      }
-      spokenIndex += repeated.spokenCount
-      continue
-    }
-
-    if (forward) {
-      for (let skipped = cursor; skipped < forward.targetIndex; skipped += 1) mark(targets[skipped].ayah, targets[skipped].wordIndex, 'wrong')
-      for (let offset = 0; offset < forward.targetCount; offset += 1) {
-        const target = targets[forward.targetIndex + offset]
-        mark(target.ayah, target.wordIndex, 'correct')
-      }
-      appendMatchedWords(spokenIndex, forward.spokenCount)
-      cursor = forward.targetIndex + forward.targetCount
-      spokenIndex += forward.spokenCount
-      continue
-    }
-
-    mark(targets[cursor].ayah, targets[cursor].wordIndex, 'wrong')
-    spokenWords.push({ text: spoken[spokenIndex], correct: false })
-    spokenIndex += 1
-  }
-  return { marks, spokenWords }
-}
-
-type AccountAudioBadge = 'guest' | 'checking' | 'available' | 'device' | 'cloud' | 'saving' | 'error' | 'too-large' | 'unavailable'
 type AppProps = { uid: string | null; userLabel: string; initialProgress: SavedProgress; progressError: boolean; onSignIn: () => void; onSignOut: () => void }
 
 export default function App({ uid, userLabel, initialProgress, progressError, onSignIn, onSignOut }: AppProps) {
@@ -308,7 +224,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => localStorage.getItem('ward:theme') === 'dark' ? 'dark' : 'light')
-  const [viewMode, setViewMode] = useState<ViewMode>('reading')
+  const viewMode = 'reading' as ViewMode
   const [selectedAyah, setSelectedAyah] = useState(lastRead?.ayah ?? 1)
   const [tafsir, setTafsir] = useState('')
   const [tafsirLoading, setTafsirLoading] = useState(false)
@@ -319,34 +235,25 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   const [isFocusMode, setIsFocusMode] = useState(false)
   const [floatingVisible, setFloatingVisible] = useState(true)
   const [keyOpen, setKeyOpen] = useState(false)
-  const [practiceDrawerOpen, setPracticeDrawerOpen] = useState(false)
   const [fontScale, setFontScale] = useState(1)
   const [searchTerm, setSearchTerm] = useState('')
   const [searchResults, setSearchResults] = useState<SearchMatch[]>([])
   const [searchBusy, setSearchBusy] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchError, setSearchError] = useState('')
+  const listening = false
   const [rangeStart, setRangeStart] = useState(1)
   const [rangeEnd, setRangeEnd] = useState(7)
-  const [repeatCount, setRepeatCount] = useState(3)
   const [reciter, setReciter] = useState('ar.husary')
   const [playing, setPlaying] = useState(false)
-  const [preparingAudio, setPreparingAudio] = useState(false)
-  const [playbackPaused, setPlaybackPaused] = useState(false)
   const [cloudSyncState, setCloudSyncState] = useState<'saved' | 'syncing' | 'offline'>(uid && !progressError ? 'saved' : 'offline')
-  const [audioCloudState, setAudioCloudState] = useState<AccountAudioBadge>(uid ? 'checking' : 'guest')
   const [listenPromptAyah, setListenPromptAyah] = useState<Ayah | null>(null)
   const [reciterPickerAyah, setReciterPickerAyah] = useState<Ayah | null>(null)
   const [activeAudioAyah, setActiveAudioAyah] = useState<number | null>(null)
   const [repeatProgress, setRepeatProgress] = useState(0)
-  const [maskMode, setMaskMode] = useState<'all' | 'first' | 'random'>('all')
+  const maskMode: 'all' | 'first' | 'random' = 'all'
   const [revealedWords, setRevealedWords] = useState<Record<string, boolean>>({})
-  const [listening, setListening] = useState(false)
-  const [transcript, setTranscript] = useState('')
-  const [speechError, setSpeechError] = useState('')
-  const [speechRemoteAvailable, setSpeechRemoteAvailable] = useState(false)
-  const [speechMarks, setSpeechMarks] = useState<SpeechMarks>({})
-  const [spokenWords, setSpokenWords] = useState<SpokenWord[]>([])
+  const speechMarks: SpeechMarks = {}
   const [toast, setToast] = useState('')
   const [retryKey, setRetryKey] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -422,49 +329,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     await getAccountTrack(surah, edition)
     return fetchAyahRangeSegment(surah, from, to, edition)
   }, [getAccountTrack])
-
-  useEffect(() => {
-    if (hasExternalAudioForSurah(surahNumber, reciter)) {
-      void fetchSurahAudioUrl(surahNumber, reciter).catch(() => undefined)
-      if (surahNumber < 114) {
-        void fetchSurahAudioUrl(surahNumber + 1, reciter).catch(() => undefined)
-        void fetchAyahRangeTrack(surahNumber + 1, reciter).catch(() => undefined)
-      }
-    }
-    if (!uid) { setAudioCloudState('guest'); return }
-    if (!hasExternalAudioForSurah(surahNumber, reciter)) { setAudioCloudState('unavailable'); return }
-    let active = true
-    setAudioCloudState('checking')
-    void fetchSurahAudioUrl(surahNumber, reciter).catch(() => undefined)
-    void import('./firebase').then(({ getAccountAudioState }) => getAccountAudioState(uid, surahNumber, reciter))
-      .then((state) => { if (active) setAudioCloudState(state === 'none' ? 'available' : state) })
-      .catch(() => { if (active) setAudioCloudState('available') })
-    return () => { active = false }
-  }, [uid, surahNumber, reciter])
-
-  const saveCurrentAudioToAccount = async () => {
-    if (!uid) { onSignIn(); return }
-    if (!hasExternalAudioForSurah(surahNumber, reciter)) {
-      showToast('تلاوة هذا القارئ غير متاحة للحفظ حاليًا.')
-      return
-    }
-    setAudioCloudState('saving')
-    try {
-      const { saveAudioForAccount } = await import('./firebase')
-      const audioUrl = await fetchSurahAudioUrl(surahNumber, reciter)
-      await saveAudioForAccount(uid, audioUrl, surahNumber, reciter)
-      setAudioCloudState('cloud')
-      showToast(`حُفظت تلاوة سورة ${currentSurah?.name} للقارئ في حسابك.`)
-    } catch (error) {
-      if ((error as { code?: string })?.code === 'storage/file-too-large') {
-        setAudioCloudState('too-large')
-        showToast('هذا الملف أكبر من حد التخزين السحابي المتاح.')
-      } else {
-        setAudioCloudState('error')
-        showToast('تعذّر حفظ الصوت سحابيًا. تحقق من اتصالك وإعدادات التخزين.')
-      }
-    }
-  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -561,17 +425,13 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      if (practiceDrawerOpen) {
-        setPracticeDrawerOpen(false)
-        return
-      }
       if (isFocusMode && !document.fullscreenElement) setIsFocusMode(false)
     }
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
     }
-  }, [isFocusMode, practiceDrawerOpen])
+  }, [isFocusMode])
 
   useEffect(() => {
     const target = rootRef.current
@@ -747,21 +607,10 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     audioRef.current = null
     if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
     accountAudioObjectUrl.current = null
-    setPreparingAudio(false)
     setPlaying(false)
-    setPlaybackPaused(false)
     setActiveAudioAyah(null)
   }, [])
 
-  const togglePlaybackPause = () => {
-    const audio = audioRef.current
-    if (!audio) return
-    if (audio.paused) {
-      void audio.play().catch(() => showToast('تعذّر استكمال التلاوة.'))
-    } else {
-      audio.pause()
-    }
-  }
 
   const startTimedRangePlayback = useCallback((surah: number, fromAyah: number, toAyah: number, edition: string, items: Ayah[], repeats: number) => {
     stopPlayback()
@@ -769,7 +618,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     const audio = new Audio()
     audio.preload = 'metadata'
     audioRef.current = audio
-    setPreparingAudio(true)
     setPlaying(false)
     setRepeatProgress(1)
     let segment: Awaited<ReturnType<typeof fetchAyahRangeSegment>> | null = null
@@ -784,9 +632,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       audio.ontimeupdate = null
       if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
       accountAudioObjectUrl.current = null
-      setPreparingAudio(false)
       setPlaying(false)
-      setPlaybackPaused(false)
       setActiveAudioAyah(null)
       audioRef.current = null
       showToast(message)
@@ -798,9 +644,7 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       audioRef.current = null
       if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
       accountAudioObjectUrl.current = null
-      setPreparingAudio(false)
       setPlaying(false)
-      setPlaybackPaused(false)
       setActiveAudioAyah(null)
     }
     const startAtRange = () => {
@@ -814,11 +658,9 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       })
     }
     audio.onloadedmetadata = () => { metadataReady = true; startAtRange() }
-    audio.onplaying = () => { setPreparingAudio(false); setPlaying(true); setPlaybackPaused(false) }
     audio.onpause = () => {
       if (run !== playbackRun.current || audio.ended) return
       setPlaying(false)
-      setPlaybackPaused(true)
       setActiveAudioAyah(null)
     }
     audio.onended = () => {
@@ -867,123 +709,9 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     })
   }, [getAccountSegment, showToast, stopPlayback, uid])
 
-  const playRange = () => {
-    const selected = ayahs.filter((ayah) => {
-      const number = displayAyahNumber(ayah)
-      return (ayah.surah?.number ?? surahNumber) === surahNumber && number >= rangeStart && number <= rangeEnd
-    })
-    if (!selected.length) {
-      showToast('حدد مدى آيات موجوداً في المقطع الحالي أولاً')
-      return
-    }
-    startTimedRangePlayback(surahNumber, rangeStart, rangeEnd, reciter, selected, repeatCount)
-  }
-
   const playSingleAyah = (ayah: Ayah, edition = reciter) => {
     const targetSurah = ayah.surah?.number ?? surahNumber
     startTimedRangePlayback(targetSurah, ayah.numberInSurah, ayah.numberInSurah, edition, [ayah], 1)
-  }
-
-  const playFullSurah = () => {
-    stopPlayback()
-    const run = ++playbackRun.current
-    const audio = new Audio()
-    audio.preload = 'metadata'
-    audioRef.current = audio
-    setPreparingAudio(true)
-    setActiveAudioAyah(null)
-    setPlaying(false)
-    setPlaybackPaused(false)
-    let playbackTimings: [number, number, number][] = []
-    let playbackAyahs: Ayah[] = []
-    const syncActiveAyah = () => {
-      if (run !== playbackRun.current) return
-      const currentMs = audio.currentTime * 1000
-      const active = playbackTimings.find(([number, start, end]) => number > 0 && currentMs >= start && currentMs < end)
-      const activeAyah = active && playbackAyahs.find((ayah) => ayah.numberInSurah === active[0])
-      setActiveAudioAyah(activeAyah?.number ?? null)
-    }
-    audio.onplaying = () => { setPreparingAudio(false); setPlaying(true); setPlaybackPaused(false); syncActiveAyah() }
-    audio.ontimeupdate = syncActiveAyah
-    audio.onpause = () => {
-      if (run === playbackRun.current && !audio.ended) {
-        setPlaying(false)
-        setPlaybackPaused(true)
-        setActiveAudioAyah(null)
-      }
-    }
-    audio.onended = () => {
-      if (run !== playbackRun.current) return
-      audioRef.current = null
-      if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
-      accountAudioObjectUrl.current = null
-      setPreparingAudio(false)
-      setPlaying(false)
-      setPlaybackPaused(false)
-      setActiveAudioAyah(null)
-    }
-    audio.onerror = () => {
-      if (run !== playbackRun.current) return
-      audioRef.current = null
-      if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
-      accountAudioObjectUrl.current = null
-      setPreparingAudio(false)
-      setPlaying(false)
-      setPlaybackPaused(false)
-      showToast('تعذّر فتح ملف صوت السورة.')
-    }
-    void fetchSurahAyahs(surahNumber).then(({ ayahs: data }) => {
-      if (run !== playbackRun.current) return
-      playbackAyahs = data
-      syncActiveAyah()
-    }).catch(() => undefined)
-    void fetchAyahRangeTrack(surahNumber, reciter).then((track) => {
-      if (run !== playbackRun.current) return
-      playbackTimings = track.ayahs
-      syncActiveAyah()
-    }).catch(() => undefined)
-    const immediateUrl = getImmediateSurahAudioUrl(surahNumber, reciter)
-    if (immediateUrl) {
-      audio.src = immediateUrl
-      audio.load()
-      void audio.play().catch(() => undefined)
-    } else {
-      void fetchSurahAudioUrl(surahNumber, reciter).then((targetUrl) => {
-        if (run !== playbackRun.current || audio.src) return
-        audio.src = targetUrl
-        audio.load()
-        void audio.play().catch(() => undefined)
-      }).catch(() => {
-        if (run !== playbackRun.current) return
-        audio.onerror = null
-        audioRef.current = null
-        setPreparingAudio(false)
-        setPlaying(false)
-        setPlaybackPaused(false)
-        showToast('تعذّر فتح ملف صوت السورة.')
-      })
-    }
-    if (uid) {
-      void import('./firebase').then(({ getAccountAudioUrl }) => getAccountAudioUrl(uid, surahNumber, reciter))
-        .then((cloudUrl) => {
-          if (!cloudUrl?.startsWith('blob:') || run !== playbackRun.current || audio.currentTime > 0) return
-          accountAudioObjectUrl.current = cloudUrl
-          audio.src = cloudUrl
-          audio.load()
-        })
-        .catch(() => undefined)
-    }
-    void fetchSurahAudioUrl(surahNumber, reciter).catch(() => {
-      if (run !== playbackRun.current) return
-      audio.onerror = null
-      audioRef.current = null
-      if (accountAudioObjectUrl.current) URL.revokeObjectURL(accountAudioObjectUrl.current)
-      accountAudioObjectUrl.current = null
-      setPreparingAudio(false)
-      setPlaying(false)
-      setPlaybackPaused(false)
-      showToast('تعذّر تحميل ملف التلاوة. تحقق من اتصال الموقع ثم أعد المحاولة.')
-    })
   }
 
   const handleAyahClick = (ayah: Ayah) => {
@@ -1045,7 +773,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
       setKeyOpen(false)
       return
     }
-    setPracticeDrawerOpen(false)
     setIsFocusMode(true)
     setFloatingVisible(true)
     setKeyOpen(true)
@@ -1070,118 +797,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
     revealTimers.current[key] = window.setTimeout(() => {
       setRevealedWords((items) => ({ ...items, [key]: false }))
     }, 1500)
-  }
-
-  const startListening = async (useOnline = false) => {
-    if (listening) {
-      speechRef.current?.stop?.()
-      setListening(false)
-      return
-    }
-    const speechWindow = window as Window & { SpeechRecognition?: any; webkitSpeechRecognition?: any }
-    const SpeechRecognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
-    if (!SpeechRecognition) {
-      setSpeechError('التعرّف الصوتي غير متاح في هذا المتصفح. جرّب Chrome على سطح المكتب أو Android.')
-      return
-    }
-    setSpeechError('')
-    setTranscript('')
-    setSpeechMarks({})
-    setSpokenWords([])
-    const targetAyahs = ayahs.filter((ayah) =>
-      (ayah.surah?.number ?? surahNumber) === surahNumber &&
-      displayAyahNumber(ayah) >= rangeStart && displayAyahNumber(ayah) <= rangeEnd,
-    )
-    if (!targetAyahs.length) {
-      setSpeechError('نطاق الآيات المحدد غير موجود في الجزء المعروض. افتح السورة كاملة أو غيّر النطاق.')
-      return
-    }
-    const recognition = new SpeechRecognition()
-    const hasLocalControl = 'processLocally' in recognition
-    if (!useOnline) {
-      if (!hasLocalControl) {
-        setSpeechRemoteAvailable(true)
-        setSpeechError('متصفح Knox على الهاتف لا يوفّر التعرف العربي المحلي. يمكنك اختيار البديل عبر الإنترنت؛ عند اختياره قد يرسل مزوّد المتصفح صوتك للتعرّف، ولن يعمل إذا حجب Knox الخدمة.')
-        return
-      }
-      if (typeof SpeechRecognition.available === 'function' && typeof SpeechRecognition.install === 'function') {
-        try {
-          let availability = await SpeechRecognition.available({ langs: ['ar-EG'], processLocally: true })
-          if (availability === 'downloadable' || availability === 'downloading') {
-            setSpeechError('جارٍ تنزيل حزمة التعرف العربية على هذا الجهاز لأول مرة…')
-            const installed = await SpeechRecognition.install({ langs: ['ar-EG'], processLocally: true })
-            if (!installed) throw new Error('arabic-pack-install-failed')
-            availability = await SpeechRecognition.available({ langs: ['ar-EG'], processLocally: true })
-          }
-          if (availability !== 'available') throw new Error('arabic-pack-unavailable')
-        } catch {
-          setSpeechRemoteAvailable(true)
-          setSpeechError('حزمة العربية المحلية غير مدعومة أو لم تُثبّت في هذا المتصفح. يمكنك اختيار البديل عبر الإنترنت؛ عند اختياره قد يرسل مزوّد المتصفح صوتك للتعرّف.')
-          return
-        }
-      }
-    }
-    if (hasLocalControl) {
-      recognition.processLocally = !useOnline
-    }
-    if (playing || preparingAudio) stopPlayback()
-    speechRef.current = recognition
-    recognition.lang = 'ar-EG'
-    recognition.continuous = true
-    recognition.interimResults = true
-    recognition.maxAlternatives = 3
-    recognition.onresult = (event: any) => {
-      let acceptedText = ''
-      const value = Array.from(event.results as ArrayLike<ArrayLike<{ transcript: string }>>).map((result) => {
-        const candidates = Array.from(result).map((alternative) => alternative.transcript)
-        const scoreCandidate = (candidate: string) => {
-          const compared = compareRecitation(targetAyahs, `${acceptedText} ${candidate}`)
-          return compared.spokenWords.reduce((score, word) => score + (word.correct ? 2 : -1), 0)
-        }
-        let chosen = candidates[0] ?? ''
-        let chosenScore = scoreCandidate(chosen)
-        for (const candidate of candidates.slice(1)) {
-          const candidateScore = scoreCandidate(candidate)
-          if (candidateScore > chosenScore) { chosen = candidate; chosenScore = candidateScore }
-        }
-        acceptedText = `${acceptedText} ${chosen}`.trim()
-        return chosen
-      }).join(' ')
-      setTranscript(value)
-      const comparison = compareRecitation(targetAyahs, value)
-      setSpeechMarks(comparison.marks)
-      setSpokenWords(comparison.spokenWords)
-    }
-    recognition.onerror = (event: { error?: string }) => {
-      const messages: Record<string, string> = {
-        'not-allowed': 'اسمح للمتصفح بالوصول إلى الميكروفون، أو تحقق من سياسة Knox على الجهاز.',
-        'service-not-allowed': 'تعذر تشغيل خدمة التعرف. تحقق من حزمة العربية أو من اتصال الشبكة وسياسة Knox.',
-        'language-not-supported': 'هذه النسخة من المتصفح لا تدعم التعرف العربي المحلي. جرّب البديل عبر الإنترنت إن كانت الشبكة تسمح.',
-        network: 'خدمة التعرف عبر الإنترنت محجوبة أو غير متصلة؛ استخدم التعرف المحلي إن كان متاحاً.',
-        'audio-capture': 'لم يتم العثور على ميكروفون متاح لهذا المتصفح.',
-        'no-speech': 'لم يلتقط المتصفح صوتاً. قرّب الجهاز وتحدث بوضوح ثم حاول مجدداً.',
-      }
-      setSpeechError(messages[event.error ?? ''] ?? 'توقف التعرف الصوتي. تحقق من الميكروفون وحاول مرة أخرى.')
-      if (['service-not-allowed', 'language-not-supported', 'network'].includes(event.error ?? '')) setSpeechRemoteAvailable(true)
-      setListening(false)
-    }
-    recognition.onend = () => setListening(false)
-    try { recognition.start(); setListening(true); setSpeechError(useOnline ? 'التعرف عبر الإنترنت مفعّل لهذا التسميع.' : '') } catch { setSpeechError('تعذّر تشغيل الميكروفون. حاول مرة أخرى.') }
-  }
-
-  const changePracticeRange = (start: number, end: number) => {
-    const nextStart = Math.max(1, Math.min(start, maxAyah))
-    const nextEnd = Math.max(nextStart, Math.min(end, maxAyah))
-    if (listening) {
-      speechRef.current?.stop?.()
-      setListening(false)
-    }
-    setRangeStart(nextStart)
-    setRangeEnd(nextEnd)
-    setTranscript('')
-    setSpeechMarks({})
-    setSpokenWords([])
-    setSpeechError('')
   }
 
   const changePage = (value: number) => {
@@ -1226,8 +841,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
           </div>
           <nav className="main-nav" aria-label="التنقل الرئيسي">
             <button className="nav-item active"><BookOpen size={16} /> المصحف</button>
-            <button className="nav-item" onClick={() => { setViewMode('memorize'); setPracticeDrawerOpen(true) }}><Layers3 size={16} /> الحفظ والتسميع</button>
-            <button className="nav-item" onClick={() => document.getElementById('progress-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Heart size={16} /> إنجازي</button>
           </nav>
           <div className="top-actions">
             <div className="search-wrap">
@@ -1419,33 +1032,6 @@ export default function App({ uid, userLabel, initialProgress, progressError, on
           </div>
         </div>
       </section>}
-
-      {practiceDrawerOpen && <button className="practice-drawer-backdrop" onClick={() => setPracticeDrawerOpen(false)} aria-label="إغلاق لوحة الحفظ والتسميع" />}
-      <aside className={`practice-drawer ${practiceDrawerOpen ? 'is-open' : ''}`} aria-label="لوحة القراءة والحفظ والتسميع">
-        <button
-          className="practice-drawer-toggle"
-          onClick={() => setPracticeDrawerOpen((open) => !open)}
-          aria-label={practiceDrawerOpen ? 'إخفاء لوحة القراءة والحفظ والتسميع' : 'إظهار لوحة القراءة والحفظ والتسميع'}
-          aria-expanded={practiceDrawerOpen}
-          aria-controls="practice-drawer-content"
-          title={practiceDrawerOpen ? 'إخفاء اللوحة' : 'إظهار أوضاع القراءة والحفظ والتسميع'}
-        >
-          {practiceDrawerOpen ? <X size={17} /> : <Layers3 size={19} />}
-          <span className="sr-only">الحفظ والتسميع</span>
-        </button>
-        <div id="practice-drawer-content" className="practice-drawer-content" aria-hidden={!practiceDrawerOpen}>
-          {practiceDrawerOpen && <MemorizationPanel
-            mode={viewMode} onMode={setViewMode} start={rangeStart} end={rangeEnd} max={maxAyah}
-            onRange={changePracticeRange}
-            repeat={repeatCount} onRepeat={setRepeatCount} reciter={reciter} onReciter={setReciter}
-            playing={playing} playbackPaused={playbackPaused} preparing={preparingAudio} siteAudioIncluded={hasExternalAudio()}
-            audioSurahName={currentSurah?.name ?? ''} audioAvailable={hasExternalAudioForSurah(surahNumber, reciter)}
-            signedIn={Boolean(uid)} audioCloudState={audioCloudState} onSaveAudio={() => void saveCurrentAudioToAccount()} onSignIn={onSignIn}
-            onPlay={playRange} onPlaySurah={playFullSurah} onStop={stopPlayback} onTogglePause={togglePlaybackPause} mask={maskMode} onMask={setMaskMode}
-            listening={listening} onListen={() => void startListening()} onListenOnline={() => void startListening(true)} transcript={transcript} spokenWords={spokenWords} speechError={speechError} speechRemoteAvailable={speechRemoteAvailable}
-          />}
-        </div>
-      </aside>
 
       {!isFocusMode && <footer className="app-footer"><span>وِرد</span><span>﴿ وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا ﴾</span><button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>إلى الأعلى <ArrowDown size={13} /></button></footer>}
 
