@@ -191,9 +191,16 @@ function mergeProgress(account: SavedProgress, guest: SavedProgress): SavedProgr
 
 function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolean }) {
   return (
-    <div className={`intro-video-backdrop ${exiting ? 'is-exiting' : ''}`} role="dialog" aria-modal="true" aria-label="مقدمة الموقع">
+    <div
+      className={`intro-video-backdrop ${exiting ? 'is-exiting' : ''}`}
+      style={{ backgroundColor: '#114b36', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="شعار ورد"
+    >
       <video
         className="intro-video"
+        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
         src="/Quran_logo.mp4"
         autoPlay
         muted
@@ -202,11 +209,12 @@ function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolea
         onEnded={onClose}
         onError={onClose}
         onLoadedMetadata={(event) => { event.currentTarget.playbackRate = 0.72 }}
-        aria-label="شعار وِرد المتحرك"
+        aria-label="شعار ورد المتحرك"
       />
     </div>
   )
 }
+
 
 export default function AuthGate() {
   const [user, setUser] = useState<User | null>(null)
