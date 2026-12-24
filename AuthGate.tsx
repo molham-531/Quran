@@ -194,10 +194,11 @@ function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolea
     <div
       className={`intro-video-backdrop ${exiting ? 'is-exiting' : ''}`}
       style={{
-        background: '#0F5D4A',
+        background: '#1b5c43',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
+        paddingBottom: '10vh', // يرفع المحتوى للأعلى بنعومة دون التداخل مع حركة الخروج
       }}
       role="dialog"
       aria-modal="true"
@@ -207,10 +208,9 @@ function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolea
         className="intro-video"
         style={{
           width: '100%',
-          height: '85vh', // يعطي مساحة تنفس مريحة في الأعلى والأسفل
+          height: '85vh',
           objectFit: 'contain',
           mixBlendMode: 'lighten',
-          transform: 'translateY(-5vh)', // يوازن الفراغ العلوي مع السفلي تماماً
         }}
         src="/Quran_logo.mp4"
         autoPlay
