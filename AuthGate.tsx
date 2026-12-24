@@ -196,8 +196,8 @@ function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolea
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 99999,
-        background: '#0F5D4A',
+        zIndex: 9999,
+        background: '#1b5c43',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -230,6 +230,7 @@ function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolea
     </div>
   )
 }
+
 
 
 
