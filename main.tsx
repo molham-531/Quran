@@ -18,3 +18,12 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <AuthGate />
   </React.StrictMode>,
 )
+
+setTimeout(() => {
+  const splash = document.getElementById('initial-splash')
+  if (splash) {
+    splash.style.transition = 'opacity 0.4s ease'
+    splash.style.opacity = '0'
+    setTimeout(() => splash.remove(), 400)
+  }
+}, 800)
