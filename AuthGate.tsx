@@ -197,7 +197,7 @@ function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolea
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
-        background: '#1b5c43',
+        background: '#0F5D4A',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
