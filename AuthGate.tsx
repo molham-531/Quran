@@ -194,7 +194,7 @@ function IntroVideo({ onClose, exiting }: { onClose: () => void; exiting: boolea
     <div
       className={`intro-video-backdrop ${exiting ? 'is-exiting' : ''}`}
       style={{
-        background: '#1b5c43',
+        background: '#0F5D4A',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
